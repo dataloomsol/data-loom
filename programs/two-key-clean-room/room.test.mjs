@@ -17,7 +17,7 @@ test('real LiteSVM bytecode anchors a Data Loom result once after both approvals
   const [program,payer,first,second,verifier,stranger]=await Promise.all(
     Array.from({length:6},()=>generateKeyPairSigner()));
   const programAddress=program.address;
-  svm.addProgramFromFile(programAddress,fileURLToPath(new URL('./build/two_key_clean_room.so',import.meta.url)));
+  svm.addProgramFromFile(programAddress,fileURLToPath(new URL('./build/two_key_clean_room_candidate.so',import.meta.url)));
   svm.airdrop(payer.address,lamports(3_000_000_000n));
 
   const plan=async instructions=>{
@@ -34,6 +34,9 @@ test('real LiteSVM bytecode anchors a Data Loom result once after both approvals
     const simulation=svm.simulateTransaction(tx);
     assert.equal(!(simulation instanceof FailedTransactionMetadata),accepted,
       simulation instanceof FailedTransactionMetadata?simulation.toString():'Simulation unexpectedly succeeded');
+    if(!accepted){
+      assert.doesNotMatch(simulation.toString(),/AccessViolation|StackAccessViolation|DivisionByZero|ExceededMaxInstructions/i);
+    }
     if(accepted){
       const outcome=svm.sendTransaction(tx);
       assert.ok(!(outcome instanceof FailedTransactionMetadata),outcome.toString());
@@ -67,6 +70,12 @@ test('real LiteSVM bytecode anchors a Data Loom result once after both approvals
   assert.equal(await checkOpening({kind:'agreement',room:active.address,document:JSON.stringify(agreement),opening}),active.commitment);
   assert.equal(await checkOpening({kind:'result',room:active.address,document:JSON.stringify(report),opening:resultOpening}),active.resultDigest);
   assert.equal(active.state().state,'proposed');
+  // Truncated and oversized approval payloads must return a program error without a VM fault.
+  const approval=active.ix('approve',second);
+  for(const length of [...Array.from({length:33},(_,i)=>i),34]){
+    const data=Buffer.concat([approval.data,Buffer.alloc(1)]).subarray(0,length);
+    await run([{...approval,data}],false);
+  }
   await run([active.ix('record',verifier)],false);
   await run([active.ix('approve',first)],false);
   await run([active.ix('approve',second,{agreement:'ab'.repeat(32)})],false);
