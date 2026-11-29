@@ -12,7 +12,11 @@ import {GENESIS,rpcClient} from './settlement.mjs';
 
 export const program='AuW3ngRav7hCPKSg3hj44CdHSv3Jc7jwrh36Y3y6QaLr';
 const authority='2D62VWkneJduLzDkKcPUXmJtDxSbn4Ts7bxAkwq5oKSx';
-const binaryHash='2201f90bcb09da316dab00a4b505bb9e6441eec1e65c8f0377061fd6492ade49';
+const binaryPins=[
+  {length:4088,digest:'2201f90bcb09da316dab00a4b505bb9e6441eec1e65c8f0377061fd6492ade49'},
+  {length:4112,digest:'f378a6234a7db838092eb45d54cab53e9fe25f0adb00c1a205b2333f3a45c97a'}
+];
+const programDataLengths=new Set([4133,14373]);
 const osImageHash='8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd';
 const loader='BPFLoaderUpgradeab1e11111111111111111111111';
 const size=176;
@@ -50,8 +54,9 @@ export async function createTwoKeyChain({env,attestationClient:client,hostAppId,
     const data=await account(key(h.subarray(4)));
     if(!data||data.owner!==loader||data.executable)throw Error('Unexpected program data account');
     const b=raw(data);
-    if(b.length!==4133||b.readUInt32LE(0)!==3||b[12]!==1||key(b.subarray(13,45))!==authority||
-      hash(b.subarray(45))!==binaryHash)throw Error('Mainnet bytecode or upgrade authority differs from the release pin');
+    if(!programDataLengths.has(b.length)||b.readUInt32LE(0)!==3||b[12]!==1||key(b.subarray(13,45))!==authority||
+      !binaryPins.some(({length,digest})=>b.length>=45+length&&hash(b.subarray(45,45+length))===digest&&
+        b.subarray(45+length).every(byte=>byte===0)))throw Error('Mainnet bytecode or upgrade authority differs from the release pin');
   }
 
   async function reserve(room){

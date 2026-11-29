@@ -53,6 +53,19 @@ test('mainnet anchor requires a verified freshly bound quote and cosigns without
   Buffer.from(link.agreement,'hex').copy(state,104);
   state.writeBigUInt64LE(BigInt(link.expires),168);
   accounts.set(link.address,{owner:program,executable:false,data:[state.toString('base64')]});
+  const candidate=await readFile(new URL('../programs/two-key-clean-room/build/two_key_clean_room_candidate.so',import.meta.url)).catch(()=>null);
+  if(candidate){
+    const old=accounts.get(programData.address);
+    for(const executable of [binary,candidate]){
+      const padded=Buffer.concat([data,executable,Buffer.alloc(14373-45-executable.length)]);
+      accounts.set(programData.address,{...old,data:[padded.toString('base64')]});
+      assert.equal((await chain.state(room,link)).state,'approved');
+      padded[padded.length-1]=1;
+      accounts.set(programData.address,{...old,data:[padded.toString('base64')]});
+      await assert.rejects(chain.state(room,link),/differs from the release pin/);
+    }
+    accounts.set(programData.address,old);
+  }
   await assert.rejects(chain.prepare(room,link,room.proposer,'record',0),/Phala receipt verification/);
   assert.equal(simulations,0);
   allowed=true;
