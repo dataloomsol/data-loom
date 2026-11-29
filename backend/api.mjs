@@ -1,3 +1,4 @@
+import {installCleanRoom} from './clean-room.mjs';
 import {installDataSubscriptions} from './data-subscriptions.mjs';
 import {installExclusivity} from './exclusivity.mjs';
 import {installSealedAuctions} from './sealed-auctions.mjs';
@@ -45,6 +46,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,atte
  await installSettlementHook(app,{db,env});
  const exclusivity=await installExclusivity(app,{db,authenticated,env,protectedRuntime,attestationClient,payments,licenses:LICENSES});
  const auctionCheckout=await installSealedAuctions(app,{db,authenticated,env,protectedRuntime,attestationClient,payments});
+ await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
  await installDataSubscriptions(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
  await installDataDelivery(app,{db,storage,authenticated,env,protectedRuntime});
  await installPrivateSql(app,{db,storage,authenticated,protectedRuntime});

@@ -78,12 +78,17 @@ export function installConsentLedger(app,{db,authenticated,licenses,bountyTerms,
     const id=z.string().uuid().parse(req.params.id);
     const {paused}=z.object({paused:z.boolean()}).strict().parse(req.body);
     const now=Date.now();
-    const {rows}=await db.query(`INSERT INTO consent_state(dataset,paused,changed)
-      SELECT id,?,? FROM datasets WHERE id=? AND owner=?
-      ON CONFLICT(dataset) DO UPDATE SET paused=excluded.paused,changed=excluded.changed
-      WHERE consent_state.paused<>excluded.paused RETURNING dataset`,[Number(paused),now,id,req.wallet]);
-    if(rows.length)await db.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',[randomUUID(),req.wallet,paused?'pause-use':'resume-use',id,now]);
-    else if(!await db.one('SELECT id FROM datasets WHERE id=? AND owner=?',[id,req.wallet]))return res.status(404).json({error:'Dataset not found'});
+    const exists=await db.transaction(async tx=>{
+      const locked=await tx.one('UPDATE datasets SET state=state WHERE id=? AND owner=? RETURNING id',[id,req.wallet]);
+      if(!locked)return false;
+      const changed=await tx.one(`INSERT INTO consent_state(dataset,paused,changed) VALUES(?,?,?)
+        ON CONFLICT(dataset) DO UPDATE SET paused=excluded.paused,changed=excluded.changed
+        WHERE consent_state.paused<>excluded.paused RETURNING dataset`,[id,Number(paused),now]);
+      if(changed)await tx.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',
+        [randomUUID(),req.wallet,paused?'pause-use':'resume-use',id,now]);
+      return true;
+    });
+    if(!exists)return res.status(404).json({error:'Dataset not found'});
     res.json({paused});
   });
 }

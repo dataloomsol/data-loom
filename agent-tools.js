@@ -1,3 +1,4 @@
+import {initCleanRoom} from './clean-room.js';
 import {initDataSubscriptions} from './data-subscriptions.js';
 import {initExclusivity} from './exclusivity.js';
 import {initSealedAuctions} from './sealed-auctions.js';
@@ -30,6 +31,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  const validation=initPrivateValidation({panel,api,requireIdentity,identity});
  const coverage=initDataCoverage({panel,api,requireIdentity,identity});
  const ablation=initDataAblation({panel,api,requireIdentity,identity});
+ const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity});
  const subscriptions=initDataSubscriptions({panel,api,requireIdentity,identity});
  const delivery=initDataDelivery({panel,api,requireIdentity,identity});
  const byom=initByom({panel,api,requireIdentity,identity});
@@ -142,7 +144,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  });
  document.addEventListener('loom-identity-change',()=>{
   key.value='';keyBox.hidden=true;result.textContent='';account.hidden=true;feedback.textContent='';
-  batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
+  batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();cleanRoom.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
   for(const id of ['agent-tool-list','agent-grant-list','agent-calls'])el(id).replaceChildren();
  });
 }
