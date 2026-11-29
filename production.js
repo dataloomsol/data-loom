@@ -270,7 +270,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
-  initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account})});
+  initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account}),connectWallet:walletChoice});
   initBakeOffs({api,requireIdentity,escape});
   initBlindTrials({api,requireIdentity,escape,money,identity:()=>identity,walletState:()=>({wallet,account})});
   const refreshLedger=initConsentLedger({api,identity:()=>identity,money,refreshMarkets:async()=>{await Promise.all([refreshMarket(),refreshQueryMarket()]);}});

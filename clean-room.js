@@ -1,4 +1,6 @@
-export function initCleanRoom({panel,api,requireIdentity,identity}) {
+import {checkOpening} from './two-key-clean-room.js';
+
+export function initCleanRoom({panel,api,requireIdentity,identity,walletState,connectWallet}) {
   const base='/api/clean-room';
   const section=document.createElement('section');
   section.hidden=true;
@@ -19,7 +21,8 @@ export function initCleanRoom({panel,api,requireIdentity,identity}) {
     <p role="status" aria-live="polite"></p>
     <div data-results></div>`;
   panel.append(section);
-  api(base+'/status').then(config=>{section.hidden=!config.enabled;}).catch(()=>{});
+  let mainnet=null;
+  api(base+'/status').then(config=>{section.hidden=!config.enabled;mainnet=config.mainnet;}).catch(()=>{});
   const status=section.querySelector('[role=status]');
   const results=section.querySelector('[data-results]');
   let revision=0;
@@ -45,7 +48,7 @@ export function initCleanRoom({panel,api,requireIdentity,identity}) {
       button.disabled=false;
     }
   }
-  function renderRoom(room){
+  function renderRoom(room,chainView){
     const {agreement:a}=room;
     const card=document.createElement('details');
     const header=document.createElement('summary');
@@ -79,18 +82,71 @@ export function initCleanRoom({panel,api,requireIdentity,identity}) {
       };
       card.append(button);
     }
-    if(room.state==='proposed'&&identity()===a.right.owner){
+    function chainButton(label,command,view){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=label;
+      button.onclick=()=>run(button,async()=>{
+        const path=base+'/'+room.id+'/mainnet';
+        if(command==='link'&&!window.confirm('Require finalized Solana mainnet approvals and a verified result for this agreement?'))return ()=>{};
+        if(['link','status'].includes(command)){
+          const state=await api(path,{action:command});
+          const computed=await checkOpening({kind:'agreement',room:state.address,document:JSON.stringify(a),opening:state.opening});
+          if(computed!==state.agreement||state.verifier!==mainnet.verifier)throw Error('The mainnet commitment does not match this agreement.');
+          const latest=await api(base+'/'+room.id);
+          if(state.resultCommitment&&await checkOpening({kind:'result',room:state.address,
+            document:JSON.stringify(latest.result?.report),opening:state.resultOpening})!==state.resultCommitment){
+            throw Error('The finalized result commitment does not match the report.');
+          }
+          return ()=>{
+            const updated=renderRoom(latest,state);
+            updated.open=true;
+            card.replaceWith(updated);
+          };
+        }
+        if(!walletState().wallet||walletState().account?.address!==identity())await connectWallet();
+        const {wallet,account}=walletState(),feature=wallet?.features['solana:signAndSendTransaction'];
+        if(!account||account.address!==identity()||!feature||!account.chains.includes('solana:mainnet')){
+          throw Error('Connect the same Solana mainnet wallet you used to sign in.');
+        }
+        const supported=feature.supportedTransactionVersions||[];
+        const version=supported.includes(1)?1:supported.includes(0)?0:null;
+        if(version===null)throw Error('This wallet cannot send a supported Solana transaction.');
+        const tx=await api(path,{action:command,version});
+        if(tx.program!==mainnet.program||tx.room!==view.address)throw Error('Unexpected mainnet destination.');
+        if(!window.confirm(`Solana mainnet. ${label} for room ${tx.room}. Maximum debit ${(tx.fee+tx.rent)/1e9} SOL, including account rent when applicable. Fee payer ${account.address}.`))return ()=>{};
+        await feature.signAndSendTransaction({account,chain:'solana:mainnet',
+          transaction:Uint8Array.from(atob(tx.transaction),character=>character.charCodeAt(0))});
+        return ()=>{status.textContent='Transaction submitted. Refresh mainnet status after it finalizes.';};
+      });
+      card.append(button);
+    }
+    if(mainnet&&room.mainnet){
+      chainButton('Refresh mainnet status','status');
+      if(chainView){
+        const state=document.createElement('p');
+        state.textContent=`Solana mainnet · ${chainView.state} · ${chainView.address}`;
+        card.append(state);
+        if(chainView.state==='uninitialized'&&identity()===a.left.owner)chainButton('Sign mainnet proposal','propose',chainView);
+        if(chainView.state==='proposed'&&identity()===a.right.owner)chainButton('Sign mainnet approval','approve',chainView);
+        if(chainView.state==='approved'&&room.state==='complete')chainButton('Submit verified result','record',chainView);
+        if(['proposed','approved'].includes(chainView.state)&&room.state!=='complete')chainButton('Cancel on mainnet','cancel',chainView);
+      }
+    }else if(mainnet&&room.state==='proposed'&&identity()===a.left.owner){
+      chainButton('Require Solana mainnet approvals','link');
+    }
+    if(!room.mainnet&&room.state==='proposed'&&identity()===a.right.owner){
       action('Approve exact agreement','approve',{digest:room.digest,consent:true},
         'Approve these exact dataset versions, join fields, and result policy?');
     }
     if(room.state==='approved')action('Run confidential analysis','run',{});
-    if(['proposed','approved'].includes(room.state))action('Cancel agreement','cancel',{},'Cancel this agreement?');
+    if(!room.mainnet&&['proposed','approved'].includes(room.state))action('Cancel agreement','cancel',{},'Cancel this agreement?');
     return card;
   }
   section.querySelector('[data-list]').onclick=event=>run(event.currentTarget,async()=>{
     const {rooms}=await api(base);
     return ()=>{
-      results.replaceChildren(...rooms.map(renderRoom));
+      results.replaceChildren(...rooms.map(room=>renderRoom(room)));
       status.textContent=rooms.length?'Select a room to review its agreement and result.':'No clean rooms yet.';
     };
   });

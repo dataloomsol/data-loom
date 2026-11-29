@@ -46,7 +46,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,atte
  await installSettlementHook(app,{db,env});
  const exclusivity=await installExclusivity(app,{db,authenticated,env,protectedRuntime,attestationClient,payments,licenses:LICENSES});
  const auctionCheckout=await installSealedAuctions(app,{db,authenticated,env,protectedRuntime,attestationClient,payments});
- await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
+ await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient,hostAppId});
  await installDataSubscriptions(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
  await installDataDelivery(app,{db,storage,authenticated,env,protectedRuntime});
  await installPrivateSql(app,{db,storage,authenticated,protectedRuntime});

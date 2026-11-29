@@ -1,3 +1,4 @@
+import {createTwoKeyChain,program} from './two-key-chain.mjs';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {hash,validWallet} from './security.mjs';
@@ -46,9 +47,10 @@ export function analyzeCleanRoom(left,right,{leftKey,rightKey,outcome}) {
   return {status:'released',conversionRatePercent:Math.round(100*positive/matched/step)*step};
 }
 
-export async function installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient}){
+export async function installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient,hostAppId}){
   const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
-  app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows,policy}));
+  const chain=enabled?await createTwoKeyChain({env,attestationClient,hostAppId,protectedRuntime}).catch(()=>null):null;
+  app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows,policy,mainnet:chain?{program,verifier:chain.verifier}:null}));
   if(!enabled)return;
 
   await db.query(`CREATE TABLE IF NOT EXISTS clean_rooms (
@@ -57,13 +59,20 @@ export async function installCleanRoom(app,{db,storage,authenticated,env,protect
     state TEXT NOT NULL, document TEXT
   )`);
   await db.query('CREATE TABLE IF NOT EXISTS clean_room_releases (dataset TEXT PRIMARY KEY, room TEXT NOT NULL)');
+  await db.query(`CREATE TABLE IF NOT EXISTS clean_room_chain (
+    room TEXT PRIMARY KEY, link TEXT NOT NULL, anchored INTEGER NOT NULL DEFAULT 0
+  )`);
+  const chainRow=(client,id)=>client.one('SELECT * FROM clean_room_chain WHERE room=?',[id]);
   const draft=(client,id,owner)=>client.one(`SELECT d.id,d.commitment FROM datasets d
     WHERE d.id=? AND d.owner=? AND d.state='draft' AND ${unpaused}`,[id,owner]);
   const member=(client,id,wallet)=>client.one('SELECT * FROM clean_rooms WHERE id=? AND (proposer=? OR partner=?)',[id,wallet,wallet]);
-  const show=row=>({
+  const show=async row=>{
+    const linked=await chainRow(db,row.id);
+    return {
     id:row.id,state:row.state,agreement:JSON.parse(row.agreement),digest:row.digest,
-    result:row.document?JSON.parse(row.document):null
-  });
+    mainnet:Boolean(linked),result:row.document&&(!linked||linked.anchored===1)?JSON.parse(row.document):null
+    };
+  };
   const sources=async(client,agreement)=>{
     const left=await draft(client,agreement.left.dataset,agreement.left.owner);
     const right=await draft(client,agreement.right.dataset,agreement.right.owner);
@@ -86,30 +95,82 @@ export async function installCleanRoom(app,{db,storage,authenticated,env,protect
   });
   app.get(base,authenticated,async(req,res)=>{
     const {rows}=await db.query('SELECT * FROM clean_rooms WHERE proposer=? OR partner=? ORDER BY expires DESC LIMIT 100',[req.wallet,req.wallet]);
-    res.json({rooms:rows.map(show)});
+    res.json({rooms:await Promise.all(rows.map(show))});
   });
   app.get(base+'/:id',authenticated,async(req,res)=>{
     const room=await member(db,uuid.parse(req.params.id),req.wallet);
     if(!room)return res.sendStatus(404);
-    res.json(show(room));
+    res.json(await show(room));
   });
   app.post(base+'/:id/approve',authenticated,async(req,res)=>{
     const id=uuid.parse(req.params.id),{digest}=approval.parse(req.body);
     const room=await db.one(`UPDATE clean_rooms SET state='approved' WHERE id=? AND partner=? AND digest=?
-      AND state='proposed' AND expires>? RETURNING id`,[id,req.wallet,digest,Date.now()]);
+      AND state='proposed' AND expires>? AND NOT EXISTS (SELECT 1 FROM clean_room_chain c WHERE c.room=clean_rooms.id) RETURNING id`,[id,req.wallet,digest,Date.now()]);
     if(!room)return res.status(409).json({error:'This agreement cannot be approved.'});
     res.json({approved:true});
   });
   app.post(base+'/:id/cancel',authenticated,async(req,res)=>{
     const room=await db.one(`UPDATE clean_rooms SET state='cancelled' WHERE id=? AND (proposer=? OR partner=?)
-      AND state IN ('proposed','approved') RETURNING id`,[uuid.parse(req.params.id), req.wallet,req.wallet]);
+      AND state IN ('proposed','approved') AND NOT EXISTS (SELECT 1 FROM clean_room_chain c WHERE c.room=clean_rooms.id) RETURNING id`,[uuid.parse(req.params.id), req.wallet,req.wallet]);
     if(!room)return res.sendStatus(404);
     res.json({cancelled:true});
+  });
+  app.post(base+'/:id/mainnet',authenticated,async(req,res)=>{
+    if(!chain)return res.status(503).json({error:'Mainnet verification is unavailable.'});
+    const id=uuid.parse(req.params.id);
+    const {action,version}=z.object({action:z.enum(['link','status','propose','approve','record','cancel']),
+      version:z.union([z.literal(0),z.literal(1)]).optional()}).strict().parse(req.body);
+    const room=await member(db,id,req.wallet);
+    if(!room)return res.sendStatus(404);
+    if(action==='link'){
+      if(room.proposer!==req.wallet||room.state!=='proposed'||Number(room.expires)<=Date.now())return res.sendStatus(409);
+      if(!await chainRow(db,id)){
+        const link=await chain.reserve(room);
+        const linked=await db.transaction(async tx=>{
+          const locked=await tx.one("UPDATE clean_rooms SET state=state WHERE id=? AND state='proposed' RETURNING id",[id]);
+          if(!locked)return false;
+          await tx.query('INSERT INTO clean_room_chain(room,link) VALUES(?,?) ON CONFLICT(room) DO NOTHING',[id,JSON.stringify(link)]);
+          return true;
+        });
+        if(!linked)return res.sendStatus(409);
+      }
+    }
+    const row=await chainRow(db,id);
+    if(!row)return res.sendStatus(404);
+    const link=JSON.parse(row.link);
+    try{
+      if(action!=='link'&&action!=='status'){
+        if(version===undefined||Number(room.expires)<=Date.now())return res.sendStatus(409);
+        return res.json(await chain.prepare(room,link,req.wallet,action,version));
+      }
+      const state=await chain.state(room,link);
+      if(state.state==='approved'&&room.state==='proposed'){
+        await db.query("UPDATE clean_rooms SET state='approved' WHERE id=? AND state='proposed' AND expires>?",[id,Date.now()]);
+      }
+      if(state.state==='cancelled'){
+        await db.query("UPDATE clean_rooms SET state='cancelled' WHERE id=? AND state IN ('proposed','approved','complete')",[id]);
+      }
+      const anchored=state.state==='complete'&&room.state==='complete'&&state.commitment===chain.resultHash(room,link);
+      if(anchored)await db.query('UPDATE clean_room_chain SET anchored=1 WHERE room=?',[id]);
+      res.json({state:state.state,address:link.address,verifier:link.verifier,expires:link.expires,agreement:link.agreement,
+        opening:link.opening,...(anchored?{resultCommitment:state.commitment,resultOpening:link.resultOpening}:{})});
+    }catch(error){
+      const messages=['Mainnet simulation failed. Check room state and wallet SOL balance.',
+        'Action does not match the finalized room state','Phala receipt verification did not pass'];
+      res.status(409).json({error:messages.includes(error.message)?error.message:'Mainnet room verification is temporarily unavailable.'});
+    }
   });
   app.post(base+'/:id/run',authenticated,async(req,res)=>{
     const id=uuid.parse(req.params.id),room=await member(db,id,req.wallet);
     if(!room)return res.sendStatus(404);
-    if(room.state==='complete')return res.json(JSON.parse(room.document));
+    const linked=await chainRow(db,id);
+    const pending={pendingMainnetResult:true};
+    if(room.state==='complete')return res.json(linked&&linked.anchored!==1?pending:JSON.parse(room.document));
+    if(linked){
+      if(!chain)return res.status(503).json({error:'Mainnet verification is unavailable.'});
+      const state=await chain.state(room,JSON.parse(linked.link)).catch(()=>null);
+      if(state?.state!=='approved')return res.status(409).json({error:'Refresh and confirm both finalized mainnet approvals first.'});
+    }
     if(room.state!=='approved'||Number(room.expires)<=Date.now())return res.status(409).json({error:'Both parties must approve the unexpired agreement.'});
     const a=JSON.parse(room.agreement);
     const versions=[a.left.dataset,a.right.dataset].sort();
@@ -149,6 +210,6 @@ export async function installCleanRoom(app,{db,storage,authenticated,env,protect
       return document;
     }).catch(error=>{if(error===conflict)return null;throw error;});
     if(!saved)return unavailable();
-    res.json(saved);
+    res.json(linked?pending:saved);
   });
 }

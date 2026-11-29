@@ -16,7 +16,7 @@ import {initEvidencePacks} from './evidence-packs.js';
 import {initAgentRooms} from './agent-rooms.js';
 import {initDataRequests} from './data-requests.js';
 import {initAgentBatches} from './agent-batches.js';
-export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity,walletState}){
+export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity,walletState,connectWallet}){
  const el=id=>document.getElementById(id);
  const panel=el('agent-tools'),feedback=el('agent-feedback'),account=el('agent-account');
  const create=el('agent-create'),keyBox=el('agent-key-box'),key=el('agent-key'),result=el('agent-call-result');
@@ -33,7 +33,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  const coverage=initDataCoverage({panel,api,requireIdentity,identity});
  const ablation=initDataAblation({panel,api,requireIdentity,identity});
  const twoKey=initTwoKeyCleanRoom({panel});
- const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity});
+ const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity,walletState,connectWallet});
  const subscriptions=initDataSubscriptions({panel,api,requireIdentity,identity});
  const delivery=initDataDelivery({panel,api,requireIdentity,identity});
  const byom=initByom({panel,api,requireIdentity,identity});
