@@ -1,0 +1,10 @@
+name = "dataloom-two-key-clean-room"
+defaultTargets = ["TwoKeyCleanRoom"]
+
+[[lean_lib]]
+name = "TwoKeyCleanRoom"
+
+[[require]]
+name = "lean-svm"
+git = "https://github.com/aeyakovenko/lean-svm.git"
+rev = "1a7b89d57008e2e5cd60a1400cb9ba8dbf0cfc08"

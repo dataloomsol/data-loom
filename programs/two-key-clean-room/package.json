@@ -1,0 +1,13 @@
+{
+  "name": "dataloom-two-key-clean-room",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node --test room.test.mjs"
+  },
+  "dependencies": {
+    "@solana/kit": "8.6.0",
+    "litesvm": "1.6.2"
+  }
+}
