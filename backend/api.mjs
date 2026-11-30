@@ -1,3 +1,4 @@
+import {installInferenceWorkflows} from './inference-workflows.mjs';
 import {installCleanRoom} from './clean-room.mjs';
 import {installDataSubscriptions} from './data-subscriptions.mjs';
 import {installExclusivity} from './exclusivity.mjs';
@@ -46,6 +47,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,atte
  await installSettlementHook(app,{db,env});
  const exclusivity=await installExclusivity(app,{db,authenticated,env,protectedRuntime,attestationClient,payments,licenses:LICENSES});
  const auctionCheckout=await installSealedAuctions(app,{db,authenticated,env,protectedRuntime,attestationClient,payments});
+ await installInferenceWorkflows(app,{db,storage,authenticated,env,protectedRuntime});
  await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient,hostAppId});
  await installDataSubscriptions(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
  await installDataDelivery(app,{db,storage,authenticated,env,protectedRuntime});
