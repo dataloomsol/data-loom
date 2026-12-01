@@ -1,3 +1,4 @@
+import {routerQuoteSource} from './private-data-router.mjs';
 import {isPaused,unpaused} from './consent-ledger.mjs';
 import {installProofCards} from './proof-cards.mjs';
 import {phalaAnswer} from './phala-inference.mjs';
@@ -14,7 +15,7 @@ export async function conventionalAnswer({question,content,env}){
  if(!response.ok)throw Error('Inference service unavailable; no payment was prepared');
  const body=await response.json();return guardAnswer(body.choices?.[0]?.message?.content,content);
 }
-export async function installQueryMarket(app,{db,storage,env,authenticated,build=buildPayment,verify=verifyPayment,infer=conventionalAnswer,inferConfidential=phalaAnswer}){
+export async function installQueryMarket(app,{db,storage,env,authenticated,protectedRuntime=false,build=buildPayment,verify=verifyPayment,infer=conventionalAnswer,inferConfidential=phalaAnswer}){
  await db.query('CREATE TABLE IF NOT EXISTS query_quota (slot TEXT PRIMARY KEY, created BIGINT NOT NULL)');
  await db.query('CREATE TABLE IF NOT EXISTS query_receipts (order_id TEXT PRIMARY KEY, terms TEXT NOT NULL, summary TEXT NOT NULL)');
  await db.query('CREATE TABLE IF NOT EXISTS query_attempts (id TEXT PRIMARY KEY, buyer TEXT NOT NULL, dataset TEXT NOT NULL, created BIGINT NOT NULL)');
@@ -46,22 +47,31 @@ export async function installQueryMarket(app,{db,storage,env,authenticated,build
   else await db.query('DELETE FROM query_token_prices WHERE dataset=? AND NOT EXISTS(SELECT 1 FROM query_policies p WHERE p.dataset=? AND p.consented<>?)',[id,id,now]);
   await db.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',[randomUUID(),req.wallet,body.enabled?'query-enabled':'query-disabled',id,Date.now()]);res.json({ok:true,processing,note:processing+' Disabling prevents new queries; already prepared answers remain payable.'})});
  app.get('/api/my/query-policies',authenticated,async(req,res)=>res.json((await db.query('SELECT p.*,tp.price AS token_price FROM query_policies p LEFT JOIN query_token_prices tp ON tp.dataset=p.dataset AND tp.consented=p.consented WHERE p.owner=?',[req.wallet])).rows));
- app.post('/api/query-orders',authenticated,async(req,res)=>{if(!enabled)return res.status(503).json({error:'Paid queries are not enabled'});const body=z.object({dataset:uuid,question:z.string().trim().min(4).max(1000),consent:z.literal(true),currency:z.enum(['USDC','DATALOOM']).default('USDC'),version:z.union([z.literal(0),z.literal(1)]).default(0)}).parse(req.body);const d=await db.one(`SELECT d.*,p.price AS query_price,p.consented AS consented_at,tp.price AS token_price FROM datasets d JOIN query_policies p ON p.dataset=d.id ${tokenJoin} WHERE d.id=? AND p.enabled=1 AND ${unpaused}`,[body.dataset]);if(!d)return res.status(404).json({error:'Query offer unavailable'});if(d.owner===req.wallet)return res.status(409).json({error:'Use your account AI query for your own dataset'});
+ app.post('/api/query-orders',authenticated,async(req,res)=>{if(!enabled)return res.status(503).json({error:'Paid queries are not enabled'});const body=z.object({dataset:uuid,question:z.string().trim().min(4).max(1000),consent:z.literal(true),currency:z.enum(['USDC','DATALOOM']).default('USDC'),routerQuote:uuid.optional(),version:z.union([z.literal(0),z.literal(1)]).default(0)}).parse(req.body);const d=await db.one(`SELECT d.*,p.price AS query_price,p.consented AS consented_at,tp.price AS token_price FROM datasets d JOIN query_policies p ON p.dataset=d.id ${tokenJoin} WHERE d.id=? AND p.enabled=1 AND ${unpaused}`,[body.dataset]);if(!d)return res.status(404).json({error:'Query offer unavailable'});if(d.owner===req.wallet)return res.status(409).json({error:'Use your account AI query for your own dataset'});
+ const selectedRouterSource=async()=>{
+  const item=await routerQuoteSource({db,env,protectedRuntime,buyer:req.wallet,quoteId:body.routerQuote,dataset:d.id,query:body.question});
+  return item&&item.commitment===d.commitment&&item.price===String(d.query_price)&&item.consent===String(d.consented_at);
+ };
+ if(body.routerQuote&&(body.currency!=='USDC'||!confidential||!await selectedRouterSource()))return res.status(409).json({error:'The confidential routing quote no longer applies. Run the router again.'});
  const inToken=body.currency==='DATALOOM';
  if(inToken&&(!tokenEnabled||d.token_price==null))return res.status(409).json({error:'This offer does not accept DATALOOM for confidential queries'});
  const price=inToken?d.token_price:d.query_price;
  const orderTerms=inToken?tokenTerms(baseTerms):terms;
  const lock=req.wallet+':'+d.id;if(active.has(lock))return res.status(409).json({error:'A query is already preparing'});active.add(lock);const id=randomUUID();let stored=false;
  try{let reserved=false;const day=Math.floor(Date.now()/86400000),prefix=hash(req.wallet+'\n'+d.id+'\n'+day);for(let slot=0;slot<10;slot++){const result=await db.query('INSERT INTO query_quota(slot,created) VALUES(?,?) ON CONFLICT(slot) DO NOTHING RETURNING slot',[prefix+':'+slot,Date.now()]);if(result.rows.length){reserved=true;break}}if(!reserved)return res.status(429).json({error:'Daily dataset query limit reached'});await db.query('INSERT INTO query_attempts(id,buyer,dataset,created) VALUES(?,?,?,?)',[id,req.wallet,d.id,Date.now()]);const source=await storage.get(d.id);if(await isPaused(db,d.id))return res.status(409).json({error:'Dataset access is paused'});const result=await (confidential?inferConfidential:infer)({question:body.question,content:source.content,env}),answer=guardAnswer(typeof result==='string'?result:result.answer,source.content);await storage.put(id,{answer,evidence:result.evidence||null,sourceSnapshot:{title:d.title,consentedAt:new Date(Number(d.consented_at)).toISOString()}});stored=true;const commitment=hash(d.commitment+'\n'+hash(body.question)+'\n'+hash(answer));const built=await build({buyer:req.wallet,seller:d.owner,platform:env.PLATFORM_WALLET,price,id,commitment,license:orderTerms,paymentMint:inToken?DATALOOM:undefined,buybackWallet:!inToken&&buyback?env.BUYBACK_WALLET:undefined,version:body.version,rpcUrl:env.SOLANA_RPC_URL});const now=Date.now();
+ if(body.routerQuote&&!await selectedRouterSource()){
+  await storage.remove(id);stored=false;
+  return res.status(409).json({error:'The confidential routing quote changed before checkout. Run the router again.'});
+ }
  const allowed=inToken?`EXISTS (SELECT 1 FROM datasets d JOIN query_policies p ON p.dataset=d.id
- JOIN query_token_prices tp ON tp.dataset=d.id AND tp.consented=p.consented WHERE d.id=? AND p.enabled=1 AND p.consented=? AND tp.price=? AND ${unpaused})`:'1=1';
+ JOIN query_token_prices tp ON tp.dataset=d.id AND tp.consented=p.consented WHERE d.id=? AND p.enabled=1 AND p.consented=? AND tp.price=? AND ${unpaused})`:body.routerQuote?`EXISTS (SELECT 1 FROM datasets d JOIN query_policies p ON p.dataset=d.id AND p.owner=d.owner JOIN licenses l ON l.dataset=d.id WHERE d.id=? AND d.commitment=? AND l.buyer=? AND p.enabled=1 AND p.consented=? AND p.price=? AND d.state NOT IN ('exclusive','subscription','auction') AND ${unpaused} AND NOT EXISTS (SELECT 1 FROM trial_policies t WHERE t.dataset=d.id AND t.enabled=1))`:'1=1';
  await db.query('INSERT INTO query_receipts(order_id,terms,summary) VALUES(?,?,?)',[id,orderTerms,JSON.stringify(built.summary)]);
  const order=await db.query(`INSERT INTO query_orders(id,buyer,dataset,owner,price,seller_amount,platform_amount,commitment,question_hash,answer_object,message,tx,state,created,expires)
  SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${allowed} RETURNING id`,
- [id,req.wallet,d.id,d.owner,built.summary.price??price,built.summary.sellerAmount,built.summary.platformAmount,d.commitment,hash(body.question),id,built.message,built.transaction,'prepared',now,now+120000,...(inToken?[d.id,d.consented_at,price]:[])]);
+ [id,req.wallet,d.id,d.owner,built.summary.price??price,built.summary.sellerAmount,built.summary.platformAmount,d.commitment,hash(body.question),id,built.message,built.transaction,'prepared',now,now+120000,...(inToken?[d.id,d.consented_at,price]:body.routerQuote?[d.id,d.commitment,req.wallet,d.consented_at,price]:[])]);
  if(!order.rows.length){
   await db.query('DELETE FROM query_receipts WHERE order_id=?',[id]);await storage.remove(id);stored=false;
-  return res.status(409).json({error:'The DATALOOM offer changed. Refresh the market.'});
+  return res.status(409).json({error:'The offer changed. Refresh the quote before trying again.'});
  }
  res.json({id,transaction:built.transaction,summary:built.summary,terms:orderTerms,processing,expires:now+120000,simulation:true});}catch(e){if(stored)await storage.remove(id);throw e}finally{active.delete(lock)}});
  app.post('/api/query-orders/:id/confirm',authenticated,async(req,res)=>{const id=uuid.parse(req.params.id),signature=z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/).parse(req.body.signature);let o=await db.one(withSummary+' WHERE o.id=? AND o.buyer=?',[id,req.wallet]);if(!o)return res.status(404).json({error:'Query order not found'});if(o.signature&&o.signature!==signature)return res.status(409).json({error:'Query already has another confirmed transaction'});if(o.state!=='answered'){await verify(signature,o.message,env.SOLANA_RPC_URL);await db.query("UPDATE query_orders SET signature=?,state='answered' WHERE id=? AND state='prepared'",[signature,id]);o=await db.one(withSummary+' WHERE o.id=?',[id]);if(o.signature!==signature)return res.status(409).json({error:'Another transaction already confirmed this order'});}res.json(await answerResponse(o))});

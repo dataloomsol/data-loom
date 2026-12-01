@@ -1,3 +1,4 @@
+import {installPrivateDataRouter} from './private-data-router.mjs';
 import {installWhatIfInference} from './what-if-inference.mjs';
 import {installInferenceWorkflows} from './inference-workflows.mjs';
 import {installCleanRoom} from './clean-room.mjs';
@@ -36,7 +37,7 @@ function publicAnalysis(row) {
  return analysis;
 }
 export async function installApi(app,{db,storage,env,protectedRuntime=false,attestationClient,hostAppId}){const origin=env.APP_ORIGIN||'http://127.0.0.1:9200',platform=env.PLATFORM_WALLET||'',listings=env.ENABLE_LISTINGS==='true',payments=env.ENABLE_PAYMENTS==='true'&&listings&&validWallet(platform)&&!!env.SOLANA_RPC_URL;
- const authenticated=installAuth(app,db,origin);installNito(app,{env,authenticated});await installBounties(app,{db,storage,env,authenticated,payments});await installQueryMarket(app,{db,storage,env,authenticated});await installBlindTrials(app,{db,storage,env,authenticated});await installAgentTools(app,{db,storage,env,authenticated});installConsentLedger(app,{db,authenticated,licenses:LICENSES,bountyTerms:BOUNTY_TERMS,gapTerms:GAP_BOUNTY_TERMS});const audit=async(wallet,action,resource)=>db.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',[randomUUID(),wallet,action,resource,Date.now()]);
+ const authenticated=installAuth(app,db,origin);installNito(app,{env,authenticated});await installBounties(app,{db,storage,env,authenticated,payments});await installQueryMarket(app,{db,storage,env,authenticated,protectedRuntime});await installBlindTrials(app,{db,storage,env,authenticated});await installAgentTools(app,{db,storage,env,authenticated});installConsentLedger(app,{db,authenticated,licenses:LICENSES,bountyTerms:BOUNTY_TERMS,gapTerms:GAP_BOUNTY_TERMS});const audit=async(wallet,action,resource)=>db.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',[randomUUID(),wallet,action,resource,Date.now()]);
  await installBenchmarkBuilder(app,{db,storage,authenticated});
  await installByom(app,{db,storage,authenticated,env,attestationClient});
  await installComputeCapsules(app,{db,storage,authenticated,env,protectedRuntime,hostAppId});
@@ -48,6 +49,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,atte
  await installSettlementHook(app,{db,env});
  const exclusivity=await installExclusivity(app,{db,authenticated,env,protectedRuntime,attestationClient,payments,licenses:LICENSES});
  const auctionCheckout=await installSealedAuctions(app,{db,authenticated,env,protectedRuntime,attestationClient,payments});
+ await installPrivateDataRouter(app,{db,storage,authenticated,env,protectedRuntime});
  await installWhatIfInference(app,{db,storage,authenticated,env,protectedRuntime});
  await installInferenceWorkflows(app,{db,storage,authenticated,env,protectedRuntime});
  await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient,hostAppId});
