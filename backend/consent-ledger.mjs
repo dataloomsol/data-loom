@@ -11,9 +11,10 @@ export function installConsentLedger(app,{db,authenticated,licenses,bountyTerms,
   app.get('/api/my/consent-ledger',authenticated,async(req,res)=>{
     const wallet=req.wallet;
     const {rows:datasets}=await db.query(`SELECT d.id,d.title,d.commitment,d.license,d.state,d.created,
-      COALESCE(c.paused,0) AS paused,c.changed,q.enabled AS queries,q.consented AS query_consent,
+      COALESCE(c.paused,0) AS paused,c.changed,r.created AS recalled,q.enabled AS queries,q.consented AS query_consent,
       t.enabled AS trials,t.consented AS trial_consent
       FROM datasets d LEFT JOIN consent_state c ON c.dataset=d.id
+      LEFT JOIN data_recalls r ON r.dataset=d.id AND r.commitment=d.commitment
       LEFT JOIN query_policies q ON q.dataset=d.id LEFT JOIN trial_policies t ON t.dataset=d.id
       WHERE d.owner=? ORDER BY d.created DESC`,[wallet]);
     res.json(datasets.map(d=>({...d,licenseTerms:licenses[d.license]})));
@@ -44,7 +45,7 @@ export function installConsentLedger(app,{db,authenticated,licenses,bountyTerms,
       UNION ALL SELECT a.id,'Owner AI query','used',a.created,NULL,NULL,'Owner authorized conventional AI processing for this request.',NULL
         FROM audit a WHERE a.wallet=? AND a.action='external-ai-query' AND (',' || a.resource || ',') LIKE ?
       UNION ALL SELECT a.id,'Permission change',a.action,a.created,NULL,NULL,NULL,NULL
-        FROM audit a WHERE a.resource=? AND a.wallet=? AND a.action IN ('pause-use','resume-use','publish','stop-future-sales','query-enabled','query-disabled','trial-enabled','trial-disabled')
+        FROM audit a WHERE a.resource=? AND a.wallet=? AND a.action IN ('pause-use','resume-use','recall-version','publish','stop-future-sales','query-enabled','query-disabled','trial-enabled','trial-disabled')
     `,[id,id,id,id,req.wallet,id,req.wallet,id,id,req.wallet,req.wallet,'%,'+id+',%',id,req.wallet]);
     const events=rows.map(({detail,...row})=>{
       let terms=row.terms,amount=0n,state=row.state,signature=row.signature;
@@ -80,7 +81,8 @@ export function installConsentLedger(app,{db,authenticated,licenses,bountyTerms,
     const now=Date.now();
     const exists=await db.transaction(async tx=>{
       const locked=await tx.one('UPDATE datasets SET state=state WHERE id=? AND owner=? RETURNING id',[id,req.wallet]);
-      if(!locked)return false;
+      if(!locked)return 'missing';
+      if(await tx.one('SELECT dataset FROM data_recalls WHERE dataset=?',[id]))return 'recalled';
       const changed=await tx.one(`INSERT INTO consent_state(dataset,paused,changed) VALUES(?,?,?)
         ON CONFLICT(dataset) DO UPDATE SET paused=excluded.paused,changed=excluded.changed
         WHERE consent_state.paused<>excluded.paused RETURNING dataset`,[id,Number(paused),now]);
@@ -88,7 +90,8 @@ export function installConsentLedger(app,{db,authenticated,licenses,bountyTerms,
         [randomUUID(),req.wallet,paused?'pause-use':'resume-use',id,now]);
       return true;
     });
-    if(!exists)return res.status(404).json({error:'Dataset not found'});
+    if(exists==='recalled')return res.status(409).json({error:'A recalled dataset version cannot be resumed.'});
+    if(exists==='missing')return res.status(404).json({error:'Dataset not found'});
     res.json({paused});
   });
 }

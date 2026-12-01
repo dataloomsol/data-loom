@@ -18,5 +18,42 @@ assert(history.events.some(e=>e.kind==='Licensed download'));
 assert(!JSON.stringify(history).includes(b.wallet));
 assert.equal((await request(pause,{paused:false},a.cookie)).data.paused,false);
 assert.equal((await request('/api/datasets')).data.length,1);
+
+const recall='/api/datasets/'+id+'/data-recall';
+const notices='/api/my/data-recalls';
+const commitment=created.data.commitment;
+const outsider=await login();
+assert.equal((await request(recall,undefined,b.cookie)).res.status,404);
+assert.equal((await request(recall,{commitment,confirm:true},b.cookie)).res.status,404);
+assert.equal((await request(recall,{commitment:'0'.repeat(64),confirm:true},a.cookie)).res.status,409);
+assert.deepEqual((await request(notices,undefined,b.cookie)).data.notices,[]);
+const impact=(await request(recall,undefined,a.cookie)).data;
+assert.equal(impact.recalledAt,null);
+assert.deepEqual(impact.impact,[{kind:'Dataset license',affected:1}]);
+assert.deepEqual(impact.records,[{kind:'Dataset license',result:'old-license'}]);
+assert(!JSON.stringify(impact).includes(b.wallet));
+const [first,retry]=await Promise.all([
+  request(recall,{commitment,confirm:true},a.cookie),
+  request(recall,{commitment,confirm:true},a.cookie),
+]);
+assert.equal(first.res.status,200);
+assert.equal(retry.res.status,200);
+assert.equal(first.data.recalledAt,retry.data.recalledAt);
+assert.equal((await request(pause,{paused:false},a.cookie)).res.status,409);
+assert.equal((await request('/api/datasets/'+id+'/publish',{},a.cookie)).res.status,409);
+assert.equal((await request('/api/datasets')).data.length,0);
+const replacement=await request('/api/datasets',{...payload,content:payload.content+'\nUpdated guidance for the replacement.'},a.cookie);
+assert.equal(replacement.res.status,201);
+assert.equal((await request('/api/datasets/'+replacement.data.id+'/publish',{},a.cookie)).res.status,200);
+assert.deepEqual((await request('/api/datasets')).data.map(d=>d.id),[replacement.data.id]);
+assert.equal((await request('/api/my/dataset-diff',{before:id,after:replacement.data.id},a.cookie)).res.status,409);
+assert.equal((await request('/api/datasets/'+replacement.data.id+'/unpublish',{},a.cookie)).res.status,200);
+assert.equal((await request(notices)).res.status,401);
+assert.deepEqual((await request(notices,undefined,outsider.cookie)).data.notices,[]);
+const notice=await request(notices,undefined,b.cookie);
+assert.equal(notice.res.headers.get('cache-control'),'no-store');
+assert.deepEqual(notice.data.notices,[{dataset:id,commitment,recalled:first.data.recalledAt,kind:'Dataset license',result:'old-license'}]);
+assert.equal((await request('/api/datasets/'+id+'/download',undefined,b.cookie)).data.license,'Original license terms');
+assert.equal((await request(ledger,undefined,a.cookie)).data.events.filter(e=>e.state==='recall-version').length,1);
 assert.equal((await request('/api/datasets/'+id+'/unpublish',{},a.cookie)).res.status,200);assert.equal((await request('/api/datasets')).data.length,0);await request('/api/logout',{},a.cookie);assert.equal((await request('/api/me',undefined,a.cookie)).data.wallet,null);
 }finally{await new Promise(r=>server.close(r));await db.close();await fs.rm(dir,{recursive:true,force:true})}});

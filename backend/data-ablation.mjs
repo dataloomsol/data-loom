@@ -100,13 +100,13 @@ export async function installDataAblation(app,{db,storage,authenticated,env,atte
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' &&
     env.CONFIDENTIAL_READY === 'true');
   app.get(base+'/status',(_req,res) => res.json({enabled,minCases,maxTrainingRows,maxSources:5}));
-  if (!attestationClient) return;
   for (const sql of [
     'CREATE TABLE IF NOT EXISTS ablation_studies (id TEXT PRIMARY KEY, buyer TEXT NOT NULL, manifest TEXT NOT NULL, created BIGINT NOT NULL)',
     'CREATE TABLE IF NOT EXISTS ablation_permissions (study TEXT NOT NULL, dataset TEXT NOT NULL, commitment TEXT NOT NULL, approval TEXT NOT NULL, PRIMARY KEY(study,dataset))',
     'CREATE TABLE IF NOT EXISTS ablation_results (benchmark_fingerprint TEXT PRIMARY KEY, study TEXT UNIQUE NOT NULL, document TEXT NOT NULL)'
   ]) await db.query(sql);
 
+  if (!attestationClient) return;
   const ready = (_req,res,next) => {
     res.set('Cache-Control','no-store');
     return enabled ? next() : res.status(503).json({error:'Attested ablation runtime unavailable.'});

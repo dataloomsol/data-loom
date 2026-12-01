@@ -41,7 +41,6 @@ export function checkSubscriptionRelease(content,criteria,now) {
 export async function installDataSubscriptions(app,{db,storage,authenticated,env,protectedRuntime,attestationClient}) {
   const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
   app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows}));
-  if(!enabled) return;
   await db.query(`CREATE TABLE IF NOT EXISTS private_subscriptions (
     id TEXT PRIMARY KEY,root TEXT NOT NULL,owner TEXT NOT NULL,buyer TEXT NOT NULL,
     commitment TEXT NOT NULL,criteria TEXT NOT NULL,terms TEXT NOT NULL,expires BIGINT NOT NULL,
@@ -51,6 +50,8 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     subscription TEXT NOT NULL,version TEXT NOT NULL,commitment TEXT NOT NULL,passed INTEGER NOT NULL,
     document TEXT NOT NULL,created BIGINT NOT NULL,PRIMARY KEY(subscription,version)
   )`);
+
+  if(!enabled) return;
 
   const find=(client,id)=>client.one('SELECT * FROM private_subscriptions WHERE id=?',[id]);
   const formOffer=z.object({root:uuid,buyer:z.string().refine(validWallet),expires:z.number().int(),

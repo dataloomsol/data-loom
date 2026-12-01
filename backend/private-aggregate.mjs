@@ -71,7 +71,6 @@ export async function installPrivateAggregate(app, {db, storage, authenticated, 
   const base = '/api/private-aggregates';
   app.get(base + '/status', (_req, res) => res.json({enabled, payments, statistics: ['count','median','trend'],
     minimumGroupSize: minimum, noisyMinimumGroupSize: noisyMinimum, fixedOffers: true}));
-  if (!protectedRuntime) return;
   await db.query(`CREATE TABLE IF NOT EXISTS private_aggregate_releases (
     id TEXT PRIMARY KEY, release_key TEXT NOT NULL UNIQUE, result_object TEXT NOT NULL)`);
   await db.query(`CREATE TABLE IF NOT EXISTS private_aggregate_offers (
@@ -81,6 +80,8 @@ export async function installPrivateAggregate(app, {db, storage, authenticated, 
   await db.query(`CREATE TABLE IF NOT EXISTS private_aggregate_orders (
     id TEXT PRIMARY KEY, offer TEXT NOT NULL, buyer TEXT NOT NULL, request_id TEXT NOT NULL,
     quote TEXT NOT NULL, signature TEXT UNIQUE, created BIGINT NOT NULL, UNIQUE(buyer,request_id))`);
+
+  if (!protectedRuntime) return;
 
   const activeOffers = `SELECT o.* FROM private_aggregate_offers o JOIN datasets d ON d.id=o.dataset
     WHERE o.active=1 AND d.state<>'published' AND d.owner=o.owner

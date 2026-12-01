@@ -68,6 +68,8 @@ export function installDatasetDiff(app, {db, storage, authenticated}) {
     const versions = await Promise.all([before, after].map(id =>
       db.one('SELECT id, commitment FROM datasets WHERE id=? AND owner=?', [id, req.wallet])));
     if (versions.some(version => !version)) return res.status(404).json({error:'Dataset version not found.'});
+    const recalled = await db.one('SELECT dataset FROM data_recalls WHERE dataset IN (?,?)', [before,after]);
+    if (recalled) return res.status(409).json({error:'A recalled dataset version cannot be used for a new comparison.'});
     const objects = await Promise.all(versions.map(version => storage.get(version.id)));
     if (objects.some((object, index) => !object.salt || hash(object.salt + '\n' + object.content) !== versions[index].commitment)) {
       return res.status(409).json({error:'Dataset commitment verification failed.'});

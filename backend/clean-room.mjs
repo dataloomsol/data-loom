@@ -51,7 +51,6 @@ export async function installCleanRoom(app,{db,storage,authenticated,env,protect
   const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
   const chain=enabled?await createTwoKeyChain({env,attestationClient,hostAppId,protectedRuntime}).catch(()=>null):null;
   app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows,policy,mainnet:chain?{program,verifier:chain.verifier}:null}));
-  if(!enabled)return;
 
   await db.query(`CREATE TABLE IF NOT EXISTS clean_rooms (
     id TEXT PRIMARY KEY, proposer TEXT NOT NULL, partner TEXT NOT NULL,
@@ -62,6 +61,8 @@ export async function installCleanRoom(app,{db,storage,authenticated,env,protect
   await db.query(`CREATE TABLE IF NOT EXISTS clean_room_chain (
     room TEXT PRIMARY KEY, link TEXT NOT NULL, anchored INTEGER NOT NULL DEFAULT 0
   )`);
+  if(!enabled)return;
+
   const chainRow=(client,id)=>client.one('SELECT * FROM clean_room_chain WHERE room=?',[id]);
   const draft=(client,id,owner)=>client.one(`SELECT d.id,d.commitment FROM datasets d
     WHERE d.id=? AND d.owner=? AND d.state='draft' AND ${unpaused}`,[id,owner]);

@@ -48,7 +48,6 @@ export async function installByom(app, {db,storage,authenticated,env,attestation
   const base = '/api/byom';
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' && env.CONFIDENTIAL_READY === 'true');
   app.get(base + '/status', (_req,res) => res.json({enabled,modelFormats:[format],minimumCases,maximumRunsPerDatasetVersion:maximumRuns}));
-  if (!attestationClient) return;
   await db.query(`CREATE TABLE IF NOT EXISTS byom_grants (
     dataset TEXT NOT NULL, buyer TEXT NOT NULL, commitment TEXT NOT NULL, active INTEGER NOT NULL,
     PRIMARY KEY(dataset,buyer))`);
@@ -57,6 +56,7 @@ export async function installByom(app, {db,storage,authenticated,env,attestation
   await db.query(`CREATE TABLE IF NOT EXISTS byom_runs (
     dataset TEXT NOT NULL, buyer TEXT NOT NULL, id TEXT NOT NULL UNIQUE, model_hash TEXT NOT NULL,
     PRIMARY KEY(dataset,buyer))`);
+  if (!attestationClient) return;
   const ready = (_req,res,next) => enabled ? next() : res.status(503).json({error:'Attested benchmark runtime unavailable.'});
   const available = `SELECT d.id,d.commitment FROM datasets d WHERE d.id=? AND d.state<>'published' AND ${unpaused}`;
   const access = `SELECT d.id,d.commitment FROM datasets d JOIN byom_grants g
