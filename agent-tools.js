@@ -1,3 +1,4 @@
+import {initSealedRules} from './sealed-rules.js';
 import {initWhatIfInference} from './what-if-inference.js';
 import {initInferenceWorkflows} from './inference-workflows.js';
 import {initTwoKeyCleanRoom} from './two-key-clean-room.js';
@@ -35,6 +36,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  const coverage=initDataCoverage({panel,api,requireIdentity,identity});
  const ablation=initDataAblation({panel,api,requireIdentity,identity});
  const twoKey=initTwoKeyCleanRoom({panel});
+ const sealedRules=initSealedRules({panel,api,requireIdentity,identity});
  const whatIfInference=initWhatIfInference({panel,api,requireIdentity,identity});
  const inferenceWorkflows=initInferenceWorkflows({panel,api,requireIdentity,identity,walletState,connectWallet});
  const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity,walletState,connectWallet});
@@ -150,7 +152,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  });
  document.addEventListener('loom-identity-change',()=>{
   key.value='';keyBox.hidden=true;result.textContent='';account.hidden=true;feedback.textContent='';
-  batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();whatIfInference.clear();inferenceWorkflows.clear();cleanRoom.clear();twoKey.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
+  batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();whatIfInference.clear();sealedRules.clear();inferenceWorkflows.clear();cleanRoom.clear();twoKey.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
   for(const id of ['agent-tool-list','agent-grant-list','agent-calls'])el(id).replaceChildren();
  });
 }

@@ -1,3 +1,4 @@
+import {installSealedRules} from './sealed-rules.mjs';
 import {installDataRecall} from './data-recall.mjs';
 import {installPrivateDataRouter} from './private-data-router.mjs';
 import {installWhatIfInference} from './what-if-inference.mjs';
@@ -59,6 +60,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,atte
  await installPrivateSql(app,{db,storage,authenticated,protectedRuntime});
  await installPrivateAggregate(app,{db,storage,authenticated,env,protectedRuntime});
  installDataRecall(app,{db,authenticated});
+ await installSealedRules(app,{db,storage,authenticated,env,protectedRuntime,attestationClient});
  app.get('/api/agent-replay/status', (req, res) => res.json({ enabled: protectedRuntime }));
  app.post('/api/agent-replay', authenticated, (req, res) => {
   if (!protectedRuntime) return res.status(503).json({ error: 'Protected replay is unavailable' });
