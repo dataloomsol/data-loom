@@ -23,8 +23,8 @@ test('compute capsules bind ciphertext to the approved attested key, version and
   await storage.put(dataset,{salt,content});
   await db.query('INSERT INTO datasets VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     [dataset,'owner','Sample','General','Fixture','Fixture','object',commitment,'fp',10000,'research-v1','draft',1,'{}']);
-  await installComputeCapsules(app,{db,storage,protectedRuntime:true,
-    env:{CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'true',CAPSULE_VERIFIER_URL:'http://127.0.0.1:4189/verify'},
+  await installComputeCapsules(app,{db,storage,protectedRuntime:true,approvedHost:true,
+    env:{CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'false',CAPSULE_VERIFIER_URL:'http://127.0.0.1:4189/verify'},
     authenticated:(req,res,next)=>{req.wallet=req.get('x-wallet');if(!req.wallet)return res.sendStatus(401);next();},
     fetchImpl:async (_url,{body})=>new Response(JSON.stringify({is_valid:true,details:{
       quote_verified:true,event_log_verified:true,os_image_hash_verified:true,acpi_tables_verified:true,

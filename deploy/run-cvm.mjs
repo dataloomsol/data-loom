@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
 
+// The Rapid gateway offers Phala model sessions with hardware-proven GPU evidence.
 const pin=process.env.PHALA_ACCEPT_COMPOSE;
 const proxyEnv={...process.env,PHALA_PROXY_URL:'http://127.0.0.1:4180/v1',PHALA_PROXY_CONTROL_URL:'http://127.0.0.1:4183'};
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -17,7 +18,7 @@ function startApp(extra){
  child.on('exit',code=>{if(app===child){proxy?.kill('SIGTERM');process.exit(stopping?0:code??1)}});
  app=child;
 }
-startApp({CONFIDENTIAL_APPROVED_COMPOSE:'',PHALA_STARTUP_RECEIPT:'',BLIND_TRIALS_MODELS_READY:'false'});
+startApp({CONFIDENTIAL_STARTUP_PENDING:'true',PHALA_STARTUP_RECEIPT:'',BLIND_TRIALS_MODELS_READY:'false'});
 
 async function waitForProxy(){
  if(!/^(0x)?[a-f0-9]{64}$/i.test(pin||'')||!process.env.PHALA_AI_API_KEY){
@@ -25,7 +26,7 @@ async function waitForProxy(){
   return false;
  }
  while(!stopping){
-  proxy=spawn(process.execPath,['deploy/pap/node_modules/private-ai-proxy/bin/private-ai-proxy.cjs','serve','https://inference.phala.com','--listen','127.0.0.1:4180','--control','127.0.0.1:4183','--accept-compose',pin,'--accept-subject','app-id:0x89c51ab856bee41efe78c40309a4deb277a02a0f','--accept-dstack-kms-root-public-key','02a335aea3df11d46ae0a373d3f26fbd1d208572ecc87e630e618dac693b7af721','--require-claim','tee_attested=hardware_proven','--require-claim','tcb_up_to_date=hardware_proven','--require-claim','gpu_attested=verifier_derived','--require-claim','os_known_good=verifier_derived','--json-events'],{stdio:['ignore','pipe','pipe'],env:process.env});
+  proxy=spawn(process.execPath,['deploy/pap/node_modules/private-ai-proxy/bin/private-ai-proxy.cjs','serve','https://rapid.inference.phala.com','--listen','127.0.0.1:4180','--control','127.0.0.1:4183','--accept-compose',pin,'--accept-subject','app-id:0x6c752eebdf0bb2333e3fa1fabf3daf5c90a2f3c7','--accept-dstack-kms-root-public-key','02a335aea3df11d46ae0a373d3f26fbd1d208572ecc87e630e618dac693b7af721','--require-claim','tee_attested=hardware_proven','--require-claim','tcb_up_to_date=hardware_proven','--require-claim','gpu_attested=hardware_proven','--require-claim','os_known_good=verifier_derived','--json-events'],{stdio:['ignore','pipe','pipe'],env:process.env});
   const child=proxy;
   let exited=false;
   child.stdout.resume();

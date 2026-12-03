@@ -23,9 +23,9 @@ test('mainnet anchor requires a verified freshly bound quote and cosigns without
   const appId='a'.repeat(40),composeHash='b'.repeat(64);
   let allowed=false,simulations=0;
   const chain=await createTwoKeyChain({
-    env:{CAPSULE_VERIFIER_URL:'http://127.0.0.1:5300/verify',CONFIDENTIAL_READY:'true',PHALA_STARTUP_RECEIPT:'ok',
+    env:{CAPSULE_VERIFIER_URL:'http://127.0.0.1:5300/verify',CONFIDENTIAL_READY:'false',
       CONFIDENTIAL_APPROVED_COMPOSE:composeHash,SOLANA_RPC_URL:'https://example.invalid'},
-    protectedRuntime:true,hostAppId:appId,
+    protectedRuntime:true,approvedHost:true,hostAppId:appId,
     attestationClient:{getKey:async path=>({key:Buffer.from(hash(path),'hex')}),getQuote:async b=>({quote:b.toString('hex')})},
     rpcOverride:async(method,[argument]=[])=>{
       switch(method){

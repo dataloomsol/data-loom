@@ -46,9 +46,9 @@ function encrypt(content, keyHex, binding) {
   } finally { key.fill(0);shared.fill(0); }
 }
 
-export async function installComputeCapsules(app,{db,storage,authenticated,env,protectedRuntime,hostAppId,fetchImpl=fetch}) {
+export async function installComputeCapsules(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,hostAppId,fetchImpl=fetch}) {
   const verifier = protectedRuntime ? verifierUrl(env.CAPSULE_VERIFIER_URL) : null;
-  const enabled = Boolean(verifier && env.CONFIDENTIAL_RUNTIME === 'phala' && env.CONFIDENTIAL_READY === 'true');
+  const enabled = Boolean(verifier && env.CONFIDENTIAL_RUNTIME === 'phala' && approvedHost);
   app.get(base+'/status',async(_req,res)=>{
     let verifierReady = false;
     if (enabled) {

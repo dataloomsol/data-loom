@@ -14,9 +14,9 @@ export function rankBids(bids,minimum,slots) {
     b.amount-a.amount || a.sequence-b.sequence).slice(0,slots);
 }
 
-export async function installSealedAuctions(app,{db,authenticated,env,protectedRuntime,attestationClient,payments}) {
+export async function installSealedAuctions(app,{db,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',protectedRuntime,attestationClient,payments}) {
   const master = Buffer.from(env.STORAGE_MASTER_KEY ?? '','base64');
-  const enabled = Boolean(protectedRuntime && attestationClient && env.CONFIDENTIAL_READY==='true' && master.length===32);
+  const enabled = Boolean(protectedRuntime && attestationClient && approvedHost && master.length===32);
   app.get(base+'/status',(_req,res) => res.json({enabled,checkout:enabled && payments}));
   const unavailable = () => null;
   await db.query('CREATE TABLE IF NOT EXISTS sealed_auctions (id TEXT PRIMARY KEY,dataset TEXT UNIQUE NOT NULL,commitment TEXT NOT NULL,owner TEXT NOT NULL,close_at BIGINT NOT NULL,reserve BIGINT NOT NULL,slots INTEGER NOT NULL,used INTEGER NOT NULL,result TEXT)');

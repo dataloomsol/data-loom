@@ -30,9 +30,9 @@ const commit=(kind,room,digest,opening)=>hash(Buffer.concat([
   Buffer.from(`dataloom-two-key-${kind}-v1\0`),bytes(room),nonceBytes(digest),nonceBytes(opening)
 ]));
 
-export async function createTwoKeyChain({env,attestationClient:client,hostAppId,protectedRuntime,rpcOverride,fetchImpl=fetch}){
+export async function createTwoKeyChain({env,attestationClient:client,hostAppId,protectedRuntime,approvedHost,rpcOverride,fetchImpl=fetch}){
   const endpoint=env.CAPSULE_VERIFIER_URL;
-  if(!protectedRuntime||env.CONFIDENTIAL_READY!=='true'||!env.PHALA_STARTUP_RECEIPT||
+  if(!protectedRuntime||!approvedHost||
     !env.SOLANA_RPC_URL||!/^http:\/\/127\.0\.0\.1:[0-9]+\/verify$/.test(endpoint||'')||!client?.getKey||!hostAppId)return null;
   const rpc=rpcOverride||rpcClient(env.SOLANA_RPC_URL);
   async function signer(path){

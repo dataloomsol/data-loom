@@ -38,8 +38,8 @@ export function checkSubscriptionRelease(content,criteria,now) {
   return {jsonRows:Boolean(valid),coverage:Boolean(coverage),freshness:Boolean(freshness),schema:Boolean(schema)};
 }
 
-export async function installDataSubscriptions(app,{db,storage,authenticated,env,protectedRuntime,attestationClient}) {
-  const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
+export async function installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',protectedRuntime,attestationClient}) {
+  const enabled=Boolean(protectedRuntime&&approvedHost&&attestationClient);
   app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows}));
   await db.query(`CREATE TABLE IF NOT EXISTS private_subscriptions (
     id TEXT PRIMARY KEY,root TEXT NOT NULL,owner TEXT NOT NULL,buyer TEXT NOT NULL,

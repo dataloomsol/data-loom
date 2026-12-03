@@ -26,8 +26,8 @@ export function deliveryChecks(content,checks) {
     ...(checks.requiredField ? {requiredField:{name:checks.requiredField,passed:true}} : {})};
 }
 
-export async function installDataDelivery(app,{db,storage,authenticated,protectedRuntime,env,send=fetch}) {
-  const enabled = Boolean(protectedRuntime && env.CONFIDENTIAL_READY === 'true' && env.DATA_DELIVERY_DESTINATIONS);
+export async function installDataDelivery(app,{db,storage,authenticated,protectedRuntime,env,approvedHost=env.CONFIDENTIAL_READY==='true',send=fetch}) {
+  const enabled = Boolean(protectedRuntime && approvedHost && env.DATA_DELIVERY_DESTINATIONS);
   app.get(base+'/status',(_req,res) => res.json({enabled}));
   if (!enabled) return;
   const destinations = new Map(Object.entries(approvedDestinations.parse(JSON.parse(env.DATA_DELIVERY_DESTINATIONS))));

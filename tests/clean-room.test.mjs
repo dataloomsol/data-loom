@@ -37,7 +37,7 @@ test('only both consenting owners can run one release for each private version',
   }
   let storageReads=0,attestationAvailable=true;
   await installCleanRoom(app,{
-    db,env:{CONFIDENTIAL_READY:'true'},protectedRuntime:true,
+    db,env:{CONFIDENTIAL_READY:'false'},protectedRuntime:true,approvedHost:true,
     storage:{get:async id=>{storageReads++;return objects.get(id);}},
     attestationClient:{getQuote:async bytes=>attestationAvailable?{quote:bytes.toString('hex')}:null},
     authenticated:(req,res,next)=>{req.wallet=req.get('x-wallet');return req.wallet?next():res.sendStatus(401);}

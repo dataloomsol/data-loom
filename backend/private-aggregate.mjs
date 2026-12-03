@@ -63,9 +63,9 @@ export function computeAggregate(rows, spec, noise = perturb) {
   return {status: 'available', median: spec.lower + width * (index + 0.5), binWidth: width};
 }
 
-export async function installPrivateAggregate(app, {db, storage, authenticated, env, protectedRuntime,
+export async function installPrivateAggregate(app, {db, storage, authenticated, env,approvedHost=env.CONFIDENTIAL_READY==='true', protectedRuntime,
   build = buildPayment, verify = verifyPayment}) {
-  const enabled = protectedRuntime && env.CONFIDENTIAL_READY === 'true';
+  const enabled = protectedRuntime && approvedHost;
   const payments = enabled && env.ENABLE_QUERY_PAYMENTS === 'true' &&
     validWallet(env.PLATFORM_WALLET || '') && !!env.SOLANA_RPC_URL;
   const base = '/api/private-aggregates';

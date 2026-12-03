@@ -47,9 +47,9 @@ export function analyzeCleanRoom(left,right,{leftKey,rightKey,outcome}) {
   return {status:'released',conversionRatePercent:Math.round(100*positive/matched/step)*step};
 }
 
-export async function installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,attestationClient,hostAppId}){
-  const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
-  const chain=enabled?await createTwoKeyChain({env,attestationClient,hostAppId,protectedRuntime}).catch(()=>null):null;
+export async function installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient,hostAppId}){
+  const enabled=Boolean(protectedRuntime&&approvedHost&&attestationClient);
+  const chain=enabled?await createTwoKeyChain({env,attestationClient,hostAppId,protectedRuntime,approvedHost}).catch(()=>null):null;
   app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows,policy,mainnet:chain?{program,verifier:chain.verifier}:null}));
 
   await db.query(`CREATE TABLE IF NOT EXISTS clean_rooms (

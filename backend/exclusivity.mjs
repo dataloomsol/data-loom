@@ -21,8 +21,8 @@ export function exclusiveTerms(baseTerms,s) {
   return `${original} Exclusive through Data Loom for ${s.use_case} in ${s.market}, from ${new Date(Number(s.starts_at)).toISOString()} until ${new Date(Number(s.ends_at)).toISOString()} (end excluded). This scope limits permitted use. Off-platform licenses are outside this guarantee.`;
 }
 
-export async function installExclusivity(app,{db,authenticated,protectedRuntime,attestationClient,env,payments,licenses}) {
-  const enabled = Boolean(protectedRuntime && attestationClient && env.CONFIDENTIAL_READY==='true');
+export async function installExclusivity(app,{db,authenticated,protectedRuntime,attestationClient,env,approvedHost=env.CONFIDENTIAL_READY==='true',payments,licenses}) {
+  const enabled = Boolean(protectedRuntime && attestationClient && approvedHost);
   await db.query(`CREATE TABLE IF NOT EXISTS exclusive_offers (
     id TEXT PRIMARY KEY, dataset TEXT UNIQUE NOT NULL, commitment TEXT NOT NULL,
     seller TEXT NOT NULL, buyer TEXT NOT NULL, use_case TEXT NOT NULL, market TEXT NOT NULL,

@@ -29,8 +29,8 @@ function verdict(rules,evidence){
  return passed?'approve':'review';
 }
 
-export async function installSealedRules(app,{db,storage,authenticated,env,protectedRuntime,attestationClient}){
- const enabled=Boolean(protectedRuntime&&env.CONFIDENTIAL_RUNTIME==='phala'&&env.CONFIDENTIAL_READY==='true'&&attestationClient);
+export async function installSealedRules(app,{db,storage,authenticated,approvedHost,attestationClient}){
+ const enabled=Boolean(approvedHost&&attestationClient);
  await db.query(`CREATE TABLE IF NOT EXISTS sealed_rule_cases(
   id TEXT PRIMARY KEY, reviewer TEXT NOT NULL, partner TEXT NOT NULL,
   policy_object TEXT NOT NULL, policy_commitment TEXT NOT NULL,

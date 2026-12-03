@@ -30,9 +30,9 @@ export function meetsCoverage(rows,{minRecords,categoryField,minCategories}) {
   return records >= minRecords && categories.size >= minCategories;
 }
 
-export async function installDataCoverage(app,{db,storage,authenticated,env,attestationClient}) {
+export async function installDataCoverage(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient}) {
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' &&
-    env.CONFIDENTIAL_READY === 'true');
+    approvedHost);
   const eligible = `d.state<>'published' AND ${unpaused}`;
   await db.query(`CREATE TABLE IF NOT EXISTS data_coverage_proofs (
     dataset TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, commitment TEXT NOT NULL, document TEXT NOT NULL

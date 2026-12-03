@@ -96,9 +96,9 @@ export function measureAblation(cases,sources) {
   });
 }
 
-export async function installDataAblation(app,{db,storage,authenticated,env,attestationClient}) {
+export async function installDataAblation(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient}) {
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' &&
-    env.CONFIDENTIAL_READY === 'true');
+    approvedHost);
   app.get(base+'/status',(_req,res) => res.json({enabled,minCases,maxTrainingRows,maxSources:5}));
   for (const sql of [
     'CREATE TABLE IF NOT EXISTS ablation_studies (id TEXT PRIMARY KEY, buyer TEXT NOT NULL, manifest TEXT NOT NULL, created BIGINT NOT NULL)',

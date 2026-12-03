@@ -44,9 +44,9 @@ export function scoreLinearModel(cases, model) {
   return {lower, upper: lower + 20, upperInclusive: lower === 80};
 }
 
-export async function installByom(app, {db,storage,authenticated,env,attestationClient}) {
+export async function installByom(app, {db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient}) {
   const base = '/api/byom';
-  const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' && env.CONFIDENTIAL_READY === 'true');
+  const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' && approvedHost);
   app.get(base + '/status', (_req,res) => res.json({enabled,modelFormats:[format],minimumCases,maximumRunsPerDatasetVersion:maximumRuns}));
   await db.query(`CREATE TABLE IF NOT EXISTS byom_grants (
     dataset TEXT NOT NULL, buyer TEXT NOT NULL, commitment TEXT NOT NULL, active INTEGER NOT NULL,

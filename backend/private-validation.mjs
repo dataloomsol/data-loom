@@ -22,9 +22,9 @@ export function validatePrivateRows(rows, rule) {
   });
 }
 
-export function installPrivateValidation(app,{db,storage,authenticated,env,attestationClient}) {
+export function installPrivateValidation(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient}) {
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' &&
-    env.CONFIDENTIAL_READY === 'true');
+    approvedHost);
   app.get('/api/private-validation/status',(_req,res) => res.json({
     enabled,rules:['required-field','date-range'],maxRows:10000
   }));
