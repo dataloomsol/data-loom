@@ -20,8 +20,7 @@ test('sealed rule parties submit once and see only a commitment-bound, attested 
   return req.wallet?next():res.sendStatus(401);
  };
  let quoteAvailable=true;
- await installSealedRules(app,{db,storage,authenticated,protectedRuntime:true,
-  env:{CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'true'},
+ await installSealedRules(app,{db,storage,authenticated,approvedHost:true,
   attestationClient:{getQuote:async data=>quoteAvailable?{quote:'fixture-'+data.toString('hex')}:null},
  });
  app.use((error,_req,res,_next)=>res.status(error.name==='ZodError'?400:500).json({error:'Request failed.'}));
@@ -84,8 +83,7 @@ test('sealed rule parties submit once and see only a commitment-bound, attested 
 test('sealed rules require the approved protected runtime',async t=>{
  const dir=await mkdtemp('/tmp/loom-sealed-rules-gate-'),db=await openDb({DATA_DIR:dir});
  const app=express();
- await installSealedRules(app,{db,env:{CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'false'},
-  protectedRuntime:true,authenticated:(_req,_res,next)=>next(),attestationClient:{getQuote:async()=>{throw Error('should not run');}}});
+ await installSealedRules(app,{db,approvedHost:false,authenticated:(_req,_res,next)=>next(),attestationClient:{getQuote:async()=>{throw Error('should not run');}}});
  const server=app.listen(0,'127.0.0.1');
  await once(server,'listening');
  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await db.close();await rm(dir,{recursive:true,force:true});});
