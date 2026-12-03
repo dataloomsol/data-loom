@@ -132,7 +132,19 @@
 <div id="sealed-upload-pins-control" hidden>
 <label>Independently verified Data Loom measurements<input id="sealed-upload-pins" type="file" accept=".json,application/json"></label>
 <p class="account-note">Choose a measurement file from a trusted source independent of this upload endpoint. Your browser verifies the key before encrypting your draft. <a href="/tools/sealed-uploads.md" target="_blank" rel="noopener">How sealed uploads work ↗</a></p>
-</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="private-circuit-tracing" class="contribution-panel" hidden>
+</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="quantum-inference" class="contribution-panel" hidden>
+  <h3>Quantum-Safe Confidential Inference</h3>
+  <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
+  <form>
+    <label>Private prompt<textarea maxlength="2000" required></textarea></label>
+    <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+    <label class="consent"><input type="checkbox" required> Allow the protected host and Phala’s verified inference runtime to process this prompt.</label>
+    <button class="primary" type="submit">Run sealed inference ↗</button>
+    <p class="account-note" role="status"></p>
+  </form>
+  <p data-answer></p>
+</section>
+<section id="private-circuit-tracing" class="contribution-panel" hidden>
   <h3>Private Circuit Tracing</h3>
   <p class="account-note">Trace up to three continuation tokens with Gemma 2 2B IT. The report contains up to five ranked model features and an attestation. <a href="/tools/private-circuit-tracing.md">How tracing works ↗</a></p>
   <form>

@@ -24,7 +24,7 @@ export function installSealedUploads(app, {saveDataset, ...options}) {
 
 export function installSealedEndpoint(app, {
   base, enabled, authenticated, attestationClient, accept, purpose = protocol,
-  plaintextLimit = maximumPlaintext, ready, collateralForQuote = fetchCollateral
+  plaintextLimit = maximumPlaintext, ready, encryptedResponse = false, collateralForQuote = fetchCollateral
 }) {
   if (!enabled) return;
 
@@ -76,6 +76,7 @@ export function installSealedEndpoint(app, {
     let secret;
     let plaintext;
     let body;
+    let sealResponse;
     try {
       const ciphertext = Buffer.from(sealed.ciphertext, 'base64');
       if (ciphertext.length > plaintextLimit + 16 || ciphertext.toString('base64') !== sealed.ciphertext) {
@@ -88,6 +89,19 @@ export function installSealedEndpoint(app, {
         name: 'AES-GCM', iv: unhex(sealed.iv, 12), additionalData
       }, key, ciphertext));
       body = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(plaintext));
+      if (encryptedResponse) {
+        const responseKey = await payloadKey(secret, additionalData, 'encrypt', purpose, 'response');
+        sealResponse = async value => {
+          const bytes = new TextEncoder().encode(JSON.stringify(value));
+          try {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const ciphertext = await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData}, responseKey, bytes);
+            return {id: sealed.id, iv: hex(iv), ciphertext: Buffer.from(ciphertext).toString('base64')};
+          } finally {
+            bytes.fill(0);
+          }
+        };
+      }
     } catch {
       return res.status(400).json({error: 'Sealed upload could not be opened. Start a new upload.'});
     } finally {
@@ -95,6 +109,6 @@ export function installSealedEndpoint(app, {
       secret?.fill(0);
       plaintext?.fill(0);
     }
-    return accept(req, res, body, entry.descriptor);
+    return accept(req, res, body, entry.descriptor, sealResponse);
   });
 }

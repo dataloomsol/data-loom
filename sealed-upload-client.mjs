@@ -32,7 +32,7 @@ export function sealDataset(api, wallet, pins, dataset, verifyQuote = verify) {
 }
 
 export async function submitSealed(api, wallet, pins, payload, {
-  base, purpose, verifyQuote = verify, plaintextLimit = maximumPlaintext, verifyResult
+  base, purpose, verifyQuote = verify, plaintextLimit = maximumPlaintext, verifyResult, encryptedResponse = false
 }) {
   const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = await api(base + '/challenge', {nonce});
@@ -62,7 +62,21 @@ export async function submitSealed(api, wallet, pins, payload, {
       name: 'AES-GCM', iv, additionalData
     }, key, plaintext));
     if (descriptor.expires <= Date.now()) throw Error('Sealed upload challenge expired. Try again.');
-    const result = await api(base, {id: descriptor.id, encapsulation: hex(encapsulated.cipherText), iv: hex(iv), ciphertext: base64(ciphertext)});
+    let result = await api(base, {id: descriptor.id, encapsulation: hex(encapsulated.cipherText), iv: hex(iv), ciphertext: base64(ciphertext)});
+    if (encryptedResponse) {
+      if (result?.id !== descriptor.id || typeof result.ciphertext !== 'string' || result.ciphertext.length > 65536) {
+        throw Error('Invalid encrypted answer.');
+      }
+      const responseKey = await payloadKey(sharedSecret, additionalData, 'decrypt', purpose, 'response');
+      const answer = new Uint8Array(await crypto.subtle.decrypt({
+        name: 'AES-GCM', iv: unhex(result.iv, 12), additionalData
+      }, responseKey, Uint8Array.from(atob(result.ciphertext), ch => ch.charCodeAt(0))));
+      try {
+        result = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(answer));
+      } finally {
+        answer.fill(0);
+      }
+    }
     if (verifyResult) await verifyResult(result, challenge.collateral, descriptor);
     return result;
   } finally {

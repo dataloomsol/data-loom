@@ -1,3 +1,4 @@
+import {initQuantumInference} from './quantum-inference.js';
 import {initPrivateCircuitTracing} from './private-circuit-tracing.js';
 import {initPrivateDataRouter} from './private-data-router.js';
 import { initBakeOffs } from './bake-offs.js';
@@ -319,6 +320,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
+  initQuantumInference({api,identity:()=>identity});
   initPrivateCircuitTracing({api,requireIdentity,identity:()=>identity});
   initPrivateDataRouter({api,identity:()=>identity,requireIdentity,money,openCheckout:next=>{
     routedQuery=next;

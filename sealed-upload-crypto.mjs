@@ -1,6 +1,7 @@
 import {ml_kem768_x25519} from '@noble/post-quantum/hybrid.js';
 
 export const protocol = 'dataloom-sealed-upload-xwing-v1';
+export const inferenceProtocol = 'dataloom-private-inference-xwing-v1';
 export const circuitProtocol = 'dataloom-circuit-tracing-xwing-v1';
 export const circuitResultProtocol = 'dataloom-circuit-summary-v1';
 export const kem = ml_kem768_x25519;
@@ -22,13 +23,13 @@ export async function quoteBinding(additionalData, purpose = protocol) {
   return data;
 }
 
-export async function payloadKey(secret, additionalData, usage, purpose = protocol) {
+export async function payloadKey(secret, additionalData, usage, purpose = protocol, direction = 'payload') {
   const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({
     name: 'HKDF',
     hash: 'SHA-256',
     salt: await crypto.subtle.digest('SHA-256', additionalData),
-    info: encoder.encode(purpose + '/payload')
+    info: encoder.encode(purpose + '/' + direction)
   }, material, {name: 'AES-GCM', length: 256}, false, [usage]);
 }
 
