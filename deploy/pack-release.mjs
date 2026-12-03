@@ -4,12 +4,13 @@ const artifactURL=process.argv[2];if(!artifactURL?.startsWith('https://'))throw 
 if(!fs.existsSync(path.join(root,'dist/index.html')))throw Error('Build frontend first');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'loom-release-')),tgz=path.join(temp,'release.tgz');
 try{
- execFileSync('tar',['czf',tgz,'--exclude=.DS_Store','--exclude=node_modules','--exclude=dist/releases','server.mjs','package.json','package-lock.json','backend','dist','deploy/run-cvm.mjs','deploy/pap/package.json','deploy/pap/package-lock.json'],{cwd:root,env:{...process.env,COPYFILE_DISABLE:'1'}});
+ execFileSync('tar',['czf',tgz,'--exclude=.DS_Store','--exclude=node_modules','--exclude=dist/releases','server.mjs','sealed-upload-crypto.mjs','package.json','package-lock.json','backend','dist','deploy/run-cvm.mjs','deploy/pap/package.json','deploy/pap/package-lock.json'],{cwd:root,env:{...process.env,COPYFILE_DISABLE:'1'}});
  const key=randomBytes(32),iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from('DataLoom-CVM-release-v1'));const encrypted=Buffer.concat([c.update(fs.readFileSync(tgz)),c.final()]);const blob=Buffer.concat([iv,c.getAuthTag(),encrypted]);const digest=createHash('sha256').update(blob).digest('hex');
  fs.writeFileSync(path.join(out,'loom.bin'),blob);fs.writeFileSync(path.join(out,'release.env'),'LOOM_RELEASE_KEY='+key.toString('base64')+'\n',{mode:0o600});
  const keys=['APP_ORIGIN','CONFIDENTIAL_APPROVED_COMPOSE','S3_BUCKET','S3_REGION','S3_ENDPOINT','AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','SOLANA_RPC_URL','PLATFORM_WALLET','AI_BASE_URL','AI_MODEL','AI_API_KEY','ENABLE_CONVENTIONAL_QUERY_PROCESSING','PHALA_AI_API_KEY','PHALA_MODEL','PRIVATE_ROUTER_THIRD_MODEL','PHALA_ACCEPT_COMPOSE','ENABLE_LISTINGS','ENABLE_PAYMENTS','ENABLE_QUERY_PAYMENTS','CONFIDENTIAL_RUNTIME'];
  const environment={NODE_ENV:'production',PORT:'9200',DATA_DIR:'/data',LOOM_RELEASE_URL:artifactURL,LOOM_RELEASE_SHA256:digest,LOOM_RELEASE_KEY:'${LOOM_RELEASE_KEY}'};for(const key of keys)environment[key]='${'+key+'}';
  for(const name of ['DATA_ESCROW_PROGRAM','DATA_ESCROW_PROGRAM_HASH','DATA_ESCROW_PROGRAM_SIZE','DATA_ESCROW_VERIFIER'])environment[name]='${'+name+':-}';
+ environment.ENABLE_SEALED_UPLOADS = '${ENABLE_SEALED_UPLOADS:-false}';
  environment.CAPSULE_VERIFIER_URL = '\${CAPSULE_VERIFIER_URL:-}';
  environment.ENABLE_NITO_CONFIDENTIAL_CHAT = '${ENABLE_NITO_CONFIDENTIAL_CHAT:-false}';
  environment.NITO_API_KEY = '${NITO_API_KEY:-}';

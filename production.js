@@ -37,7 +37,9 @@ export function initProduction({getReviewedDrafts,toast,show}) {
   }
   function feature(name){return status?.[name]===true;}
   async function refreshStatus(){try {status=await api('/api/status');renderStatus();}catch(e){status=null;$('#market-status').textContent='Marketplace service is unavailable. Local imports and review still work.';$('#account-services').textContent=e.message;$('#server-query-run').disabled=true;renderMarket();renderOwned();}}
+  $('#use-sealed-upload').onchange=()=>{$('#sealed-upload-pins-control').hidden=!$('#use-sealed-upload').checked;};
   function renderStatus(){
+    $('#sealed-upload-option').hidden=!feature('sealedUploads')&&!$('#use-sealed-upload').checked;
     const payments=feature('payments'), listings=feature('listings');
     $('#market-status').innerHTML=`<strong>Solana mainnet</strong> · ${payments?'USDC checkout enabled':'USDC checkout unavailable'} · ${listings?'Listing publication enabled':'Listing publication unavailable'}<br>Contributor proceeds: 70%. Platform: 30%. ${escape((status.blockers||[]).join(' '))}`;
     $('#account-services').innerHTML=`Storage: ${escape(status.storage||'unavailable')} · Payments: ${payments?'enabled':'disabled'} · Confidential AI: ${feature('confidentialQueries')?'enabled':'unavailable'} · Conventional AI: ${feature('conventionalAi')?'configured':'not enabled'}<br>${feature('confidentialQueries')?'Protected query processing; verified inference receipt required.':'Confidential paid queries are not enabled. Encrypted storage does not imply confidential computation.'}`;
@@ -93,7 +95,51 @@ export function initProduction({getReviewedDrafts,toast,show}) {
   function licenseText(){$('#license-description').textContent=status?.licenses?.[$('#publish-license').value]||'Read and confirm the license terms after the service is available.';}
   $('#publish-license').onchange=licenseText;
   $('#contribution-form').addEventListener('input',e=>{if(e.target.id!=='publish-consent')$('#publish-consent').checked=false;});
-  $('#contribution-form').onsubmit=async e=>{e.preventDefault();const button=$('#store-contribution');button.disabled=true;try{await requireIdentity();const draft=getReviewedDrafts().find(d=>d.id===$('#publish-source').value);if(!draft?.draft)throw Error('This reviewed local draft is no longer available.');if(!$('#publish-consent').checked)throw Error('Review and authorize the upload first.');const input=$('#publish-price').value;if(!/^\d+(\.\d{1,2})?$/.test(input))throw Error('Use a price with no more than two decimal places.');const [whole,fraction='']=input.split('.');const price=Number(BigInt(whole)*1000000n+BigInt(fraction.padEnd(6,'0')));if(!Number.isSafeInteger(price)||price<10000||price>1000000000)throw Error('Price must be between 0.01 and 1,000 USDC.');if($('#publish-preview').value.length>800)throw Error('Public preview must be 800 characters or fewer.');await api('/api/datasets',{title:$('#publish-title').value.trim(),description:$('#publish-description').value.trim(),category:$('#publish-category').value,content:draft.draft,preview:$('#publish-preview').value.trim(),price,license:$('#publish-license').value,consent:true,lineage:$('#lineage-parent').value?{parentId:$('#lineage-parent').value,transformation:$('#lineage-transformation').value}:undefined});$('#publish-consent').checked=false;toast('Reviewed copy stored. It is not public until you publish it.');await refreshAccount();}catch(err){toast(err.message)}finally{button.disabled=!getReviewedDrafts().length}};
+  $('#contribution-form').onsubmit=async event=>{
+    event.preventDefault();
+    const button=$('#store-contribution');
+    button.disabled=true;
+    try{
+      await requireIdentity();
+      const draft=getReviewedDrafts().find(d=>d.id===$('#publish-source').value);
+      if(!draft?.draft)throw Error('This reviewed local draft is no longer available.');
+      if(!$('#publish-consent').checked)throw Error('Review and authorize the upload first.');
+      const input=$('#publish-price').value;
+      if(!/^\d+(\.\d{1,2})?$/.test(input))throw Error('Use a price with no more than two decimal places.');
+      const [whole,fraction='']=input.split('.');
+      const price=Number(BigInt(whole)*1000000n+BigInt(fraction.padEnd(6,'0')));
+      if(!Number.isSafeInteger(price)||price<10000||price>1000000000)throw Error('Price must be between 0.01 and 1,000 USDC.');
+      if($('#publish-preview').value.length>800)throw Error('Public preview must be 800 characters or fewer.');
+      const parentId=$('#lineage-parent').value;
+      const dataset={
+        title:$('#publish-title').value.trim(),
+        description:$('#publish-description').value.trim(),
+        category:$('#publish-category').value,
+        content:draft.draft,
+        preview:$('#publish-preview').value.trim(),
+        price,
+        license:$('#publish-license').value,
+        consent:true,
+        lineage:parentId?{parentId,transformation:$('#lineage-transformation').value}:undefined
+      };
+      if($('#use-sealed-upload').checked){
+        if(!feature('sealedUploads'))throw Error('Sealed uploads are unavailable. Your draft was not sent.');
+        const pinsFile=$('#sealed-upload-pins').files[0];
+        if(!pinsFile||pinsFile.size>4096)throw Error('Choose an independently verified measurement JSON file.');
+        const {parseUploadPins,sealDataset}=await import('./sealed-upload-client.mjs');
+        await sealDataset(api,identity,parseUploadPins(await pinsFile.text()),dataset);
+      }else{
+        await api('/api/datasets',dataset);
+      }
+      $('#publish-consent').checked=false;
+      toast('Reviewed copy stored. It is not public until you publish it.');
+      await refreshAccount();
+    }catch(err){
+      toast(err.message);
+    }finally{
+      button.disabled=!getReviewedDrafts().length;
+    }
+  };
   async function refreshAccount(){if(!identity)return;const request=++accountLoad;refreshDrafts();licenseText();const results=await Promise.allSettled([api('/api/my/datasets'),api('/api/my/orders'),api('/api/my/earnings'),api('/api/my/licenses')]);if(request!==accountLoad||!identity)return;const [d,o,e,l]=results;owned=d.status==='fulfilled'?list(d.value,'datasets'):[];orders=o.status==='fulfilled'?list(o.value,'orders'):[];earnings=e.status==='fulfilled'?list(e.value,'earnings'):[];licenses=l.status==='fulfilled'?list(l.value,'licenses'):[];renderOwned();renderOrders();renderEarnings();renderAiSources();await Promise.all([refreshQueryAccount(),refreshLedger()]);if(results.some(r=>r.status==='rejected'))toast('Some account records could not be loaded. Reopen Account to retry.');}
   function renderOwned(){
     const parent=$('#lineage-parent'), selected=parent.value;
