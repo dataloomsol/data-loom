@@ -54,3 +54,12 @@ The build writes static assets to `dist/`. Express serves those assets with the 
 | [`programs/private-data-escrow/`](programs/private-data-escrow/) | Solana escrow program and program tests |
 | [`public/tools/`](public/tools/), [`docs/`](docs/) | Tool reference and deployment documentation |
 | [`tests/`](tests/) | Node.js test suite |
+
+## Verification and security
+
+[![Verify source](https://github.com/dataloomsol/data-loom/actions/workflows/verify.yml/badge.svg)](https://github.com/dataloomsol/data-loom/actions/workflows/verify.yml)
+
+- [Production release evidence and signing](docs/RELEASE-EVIDENCE.md)
+- [Solana bytecode verification and review scope](docs/SOLANA-VERIFICATION.md)
+- [Private vulnerability reporting](SECURITY.md)
+- [MIT software license](LICENSE). Dataset licenses are specified by their listings.
