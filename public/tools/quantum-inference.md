@@ -7,3 +7,10 @@ The Phala inference runtime processes the prompt. The hybrid encryption describe
 ## Enable for approved wallets
 
 On an independently approved confidential deployment with a verified Phala startup receipt, set `ENABLE_QUANTUM_INFERENCE=true` and `QUANTUM_INFERENCE_WALLETS` to a comma-separated list of approved Solana addresses. Publish the independently verified measurements for that deployment and verify a synthetic prompt before using sensitive data. Each deployment instance handles one sealed inference request at a time. Requests use the configured Phala account and can incur provider usage costs. The feature prepares no wallet payments.
+
+## Production pilot
+
+The pilot runs on a separate Phala VM and keeps its own wallet sessions. Use the approved wallet and load the independently verified pilot measurements before submitting a prompt. The marketplace operates on its existing host.
+
+- [Open the pilot](https://43580ddb334d94b625de73cb458eee69f42c3ee5-9200.dstack-pha1-prod5.phala.network/)
+- [Pilot TDX measurements](https://github.com/dataloomsol/data-loom/blob/main/docs/quantum-inference-pilot-measurements.json)
