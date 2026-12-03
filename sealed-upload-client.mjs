@@ -1,6 +1,8 @@
 import {verify} from '@phala/dcap-qvl';
 import {binding, hex, kem, lifetime, maximumPlaintext, payloadKey, protocol, quoteBinding, unhex} from './sealed-upload-crypto.mjs';
 
+export {circuitProtocol, circuitResultProtocol} from './sealed-upload-crypto.mjs';
+
 const measurements = ['mrTd', 'mrConfigId', 'rtMr0', 'rtMr1', 'rtMr2', 'rtMr3'];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const base = '/api/sealed-uploads';
@@ -25,45 +27,58 @@ function base64(bytes) {
   return btoa(text);
 }
 
-export async function sealDataset(api, wallet, pins, dataset, verifyQuote = verify) {
+export function sealDataset(api, wallet, pins, dataset, verifyQuote = verify) {
+  return submitSealed(api, wallet, pins, dataset, {base, purpose: protocol, verifyQuote});
+}
+
+export async function submitSealed(api, wallet, pins, payload, {
+  base, purpose, verifyQuote = verify, plaintextLimit = maximumPlaintext, verifyResult
+}) {
   const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = await api(base + '/challenge', {nonce});
   const {descriptor} = challenge;
-  if (challenge.protocol !== protocol || !uuid.test(descriptor?.id) ||
+  if (challenge.protocol !== purpose || !uuid.test(descriptor?.id) ||
       descriptor.nonce !== nonce || descriptor.wallet !== wallet ||
       !Number.isSafeInteger(descriptor.expires) || descriptor.expires <= Date.now() ||
       descriptor.expires > Date.now() + lifetime + 5000) throw Error('Invalid sealed upload challenge.');
 
   const publicKey = unhex(descriptor.publicKey, kem.lengths.publicKey);
-  const additionalData = binding(descriptor);
+  const additionalData = binding(descriptor, purpose);
   try {
-    if (typeof challenge.quote !== 'string' || challenge.quote.length > 65536) throw Error('Invalid quote');
-    const raw = unhex(challenge.quote, challenge.quote.length / 2);
-    const checked = verifyQuote(raw, challenge.collateral, Math.floor(Date.now() / 1000));
-    const report = checked.report.asTd10() ?? checked.report.asTd15();
-    const expected = hex(await quoteBinding(additionalData));
-    if (!report || checked.status !== 'UpToDate' || checked.advisory_ids.length !== 0 ||
-        hex(report.reportData) !== expected ||
-        !measurements.every(name => hex(report[name]) === pins[name])) throw Error('Attestation mismatch');
+    await verifyBoundQuote(challenge.quote, challenge.collateral, pins, additionalData, purpose, verifyQuote);
   } catch {
-    throw Error('The protected upload key could not be verified. No dataset was sent.');
+    throw Error('The protected upload key could not be verified. No submission was sent.');
   }
 
-  const plaintext = new TextEncoder().encode(JSON.stringify(dataset));
+  const plaintext = new TextEncoder().encode(JSON.stringify(payload));
   let sharedSecret;
   try {
-    if (plaintext.length > maximumPlaintext) throw Error('Reviewed draft is too large for a sealed upload.');
+    if (plaintext.length > plaintextLimit) throw Error('Reviewed draft is too large for a sealed upload.');
     const encapsulated = kem.encapsulate(publicKey);
     sharedSecret = encapsulated.sharedSecret;
-    const key = await payloadKey(sharedSecret, additionalData, 'encrypt');
+    const key = await payloadKey(sharedSecret, additionalData, 'encrypt', purpose);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
       name: 'AES-GCM', iv, additionalData
     }, key, plaintext));
     if (descriptor.expires <= Date.now()) throw Error('Sealed upload challenge expired. Try again.');
-    return await api(base, {id: descriptor.id, encapsulation: hex(encapsulated.cipherText), iv: hex(iv), ciphertext: base64(ciphertext)});
+    const result = await api(base, {id: descriptor.id, encapsulation: hex(encapsulated.cipherText), iv: hex(iv), ciphertext: base64(ciphertext)});
+    if (verifyResult) await verifyResult(result, challenge.collateral, descriptor);
+    return result;
   } finally {
     plaintext.fill(0);
     sharedSecret?.fill(0);
   }
+}
+
+
+export async function verifyBoundQuote(quote, collateral, pins, data, purpose, verifyQuote = verify) {
+  if (typeof quote !== 'string' || quote.length > 65536) throw Error('Invalid quote');
+  const raw = unhex(quote, quote.length / 2);
+  const checked = verifyQuote(raw, collateral, Math.floor(Date.now() / 1000));
+  const report = checked.report.asTd10() ?? checked.report.asTd15();
+  const expected = hex(await quoteBinding(data, purpose));
+  if (!report || checked.status !== 'UpToDate' || checked.advisory_ids.length !== 0 ||
+      hex(report.reportData) !== expected ||
+      !measurements.every(name => hex(report[name]) === pins[name])) throw Error('Attestation mismatch');
 }

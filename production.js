@@ -1,3 +1,4 @@
+import {initPrivateCircuitTracing} from './private-circuit-tracing.js';
 import {initPrivateDataRouter} from './private-data-router.js';
 import { initBakeOffs } from './bake-offs.js';
 import {initAgentTools} from './agent-tools.js';
@@ -318,6 +319,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
+  initPrivateCircuitTracing({api,requireIdentity,identity:()=>identity});
   initPrivateDataRouter({api,identity:()=>identity,requireIdentity,money,openCheckout:next=>{
     routedQuery=next;
     const picker=$('#paid-query-source');

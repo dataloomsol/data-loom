@@ -1,8 +1,7 @@
-import {randomBytes, randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {binding, hex, kem, lifetime, maximumPlaintext, payloadKey, protocol, quoteBinding, unhex} from '../sealed-upload-crypto.mjs';
 
-const base = '/api/sealed-uploads';
 const challenge = z.strictObject({nonce: z.string().regex(/^[a-f0-9]{64}$/)});
 const maxCiphertext = 4 * Math.ceil((maximumPlaintext + 16) / 3);
 const envelope = z.strictObject({
@@ -17,10 +16,16 @@ async function fetchCollateral(quote) {
   return getCollateral('https://pccs.phala.network/sgx/certification/v4/', quote);
 }
 
-export function installSealedUploads(app, {
-  enabled, authenticated, attestationClient, saveDataset, collateralForQuote = fetchCollateral
+export function installSealedUploads(app, {saveDataset, ...options}) {
+  const base = '/api/sealed-uploads';
+  app.get(base + '/status', (_req, res) => res.json({enabled: options.enabled, protocol}));
+  installSealedEndpoint(app, {base, accept: saveDataset, ...options});
+}
+
+export function installSealedEndpoint(app, {
+  base, enabled, authenticated, attestationClient, accept, purpose = protocol,
+  plaintextLimit = maximumPlaintext, ready, collateralForQuote = fetchCollateral
 }) {
-  app.get(base + '/status', (_req, res) => res.json({enabled, protocol}));
   if (!enabled) return;
 
   const challenges = new Map();
@@ -33,6 +38,7 @@ export function installSealedUploads(app, {
 
   app.post(base + '/challenge', authenticated, async (req, res) => {
     const {nonce} = challenge.parse(req.body);
+    if (ready && !await ready()) return res.status(503).json({error: 'Protected service is not ready.'});
     if (challenges.size >= 128) return res.status(429).json({error: 'Sealed upload capacity reached. Try again shortly.'});
     const {publicKey, secretKey} = kem.keygen();
     const descriptor = {
@@ -43,13 +49,13 @@ export function installSealedUploads(app, {
     entry.timer.unref();
     challenges.set(descriptor.id, entry);
     try {
-      const reportData = await quoteBinding(binding(descriptor));
+      const reportData = await quoteBinding(binding(descriptor, purpose), purpose);
       const quote = (await attestationClient.getQuote(Buffer.from(reportData)))?.quote;
       if (typeof quote !== 'string' || !/^(?:[a-f0-9]{2}){1,32768}$/i.test(quote)) throw Error('Invalid quote');
       const collateral = await collateralForQuote(Buffer.from(quote, 'hex'));
       if (Date.now() >= descriptor.expires) throw Error('Expired upload challenge');
       entry.ready = true;
-      res.json({protocol, descriptor, quote: quote.toLowerCase(), collateral});
+      res.json({protocol: purpose, descriptor, quote: quote.toLowerCase(), collateral});
     } catch {
       discard(entry);
       res.status(503).json({error: 'Sealed upload attestation unavailable. Try again.'});
@@ -72,12 +78,12 @@ export function installSealedUploads(app, {
     let body;
     try {
       const ciphertext = Buffer.from(sealed.ciphertext, 'base64');
-      if (ciphertext.length > maximumPlaintext + 16 || ciphertext.toString('base64') !== sealed.ciphertext) {
+      if (ciphertext.length > plaintextLimit + 16 || ciphertext.toString('base64') !== sealed.ciphertext) {
         throw Error('Invalid ciphertext');
       }
-      const additionalData = binding(entry.descriptor);
+      const additionalData = binding(entry.descriptor, purpose);
       secret = kem.decapsulate(unhex(sealed.encapsulation, kem.lengths.cipherText), entry.secretKey);
-      const key = await payloadKey(secret, additionalData, 'decrypt');
+      const key = await payloadKey(secret, additionalData, 'decrypt', purpose);
       plaintext = new Uint8Array(await crypto.subtle.decrypt({
         name: 'AES-GCM', iv: unhex(sealed.iv, 12), additionalData
       }, key, ciphertext));
@@ -89,6 +95,6 @@ export function installSealedUploads(app, {
       secret?.fill(0);
       plaintext?.fill(0);
     }
-    return saveDataset(req, res, body);
+    return accept(req, res, body, entry.descriptor);
   });
 }

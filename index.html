@@ -132,7 +132,20 @@
 <div id="sealed-upload-pins-control" hidden>
 <label>Independently verified Data Loom measurements<input id="sealed-upload-pins" type="file" accept=".json,application/json"></label>
 <p class="account-note">Choose a measurement file from a trusted source independent of this upload endpoint. Your browser verifies the key before encrypting your draft. <a href="/tools/sealed-uploads.md" target="_blank" rel="noopener">How sealed uploads work ↗</a></p>
-</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form></section>
+</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="private-circuit-tracing" class="contribution-panel" hidden>
+  <h3>Private Circuit Tracing</h3>
+  <p class="account-note">Trace up to three continuation tokens with Gemma 2 2B IT. The report contains up to five ranked model features and an attestation. <a href="/tools/private-circuit-tracing.md">How tracing works ↗</a></p>
+  <form>
+    <label>Private prompt (up to 96 model tokens including formatting)<textarea maxlength="512" required></textarea></label>
+    <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+    <label class="consent"><input type="checkbox" required> Run this prompt privately and release the ranked feature summary to me.</label>
+    <button class="primary" type="submit">Run private trace ↗</button>
+    <p role="status" class="account-note"></p>
+  </form>
+  <ol></ol>
+  <button class="secondary" type="button" data-trace-download hidden>Download attested summary ↓</button>
+</section>
+</section>
 <section class="contribution-panel"><h3>02 / STORED CONTRIBUTIONS</h3><div id="owned-datasets"></div><section id="consent-ledger" class="paid-query-panel"><p class="eyebrow">CONTRIBUTOR CONTROLS</p><h3>Consent Ledger</h3><p>See recorded use, permissions and finalized earnings by dataset version. Pause new use across the marketplace. Existing licenses, receipts, submitted reports, prepared purchases and work already underway remain available.</p><label>Dataset version<select id="ledger-version"></select></label><button id="ledger-refresh" class="secondary" type="button">Refresh ledger</button><p id="ledger-feedback" role="status"></p><div id="ledger-detail"></div></section><section id="agent-tools" class="paid-query-panel">
  <p class="eyebrow">CONFIDENTIAL INFERENCE / AGENT API</p>
  <h3>Private Inference API for Agents</h3>
