@@ -1,0 +1,91 @@
+{
+  "services": {
+    "trace": {
+      "image": "node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c",
+      "platform": "linux/amd64",
+      "restart": "unless-stopped",
+      "ports": [
+        "9200:9200"
+      ],
+      "volumes": [
+        "/var/run/dstack.sock:/var/run/dstack.sock",
+        "trace-socket:/trace-socket",
+        "trace-state:/trace-state"
+      ],
+      "environment": {
+        "ARTIFACT_URL": "https://data-loom-vert.vercel.app/releases/trace-runtime-v1.tgz",
+        "ARTIFACT_SHA": "807438a3b4835fa1b16f00584f860ef9a72407ead1586d09ebe09b47bf0d891d",
+        "NODE_ENV": "production",
+        "APP_ORIGIN": "${APP_ORIGIN}",
+        "CONFIDENTIAL_APPROVED_COMPOSE": "${CONFIDENTIAL_APPROVED_COMPOSE}",
+        "ENABLE_PRIVATE_CIRCUIT_TRACING": "true",
+        "CIRCUIT_TRACING_SOCKET": "/trace-socket/worker.sock"
+      },
+      "command": [
+        "node",
+        "-e",
+        "\nconst fs=require('node:fs'), crypto=require('node:crypto'), {execFileSync}=require('node:child_process');\n(async()=>{\n const r=await fetch(process.env.ARTIFACT_URL,{signal:AbortSignal.timeout(180000)});\n if(!r.ok)throw Error('release fetch');\n const bytes=Buffer.from(await r.arrayBuffer());\n if(crypto.createHash('sha256').update(bytes).digest('hex')!==process.env.ARTIFACT_SHA)throw Error('release integrity');\n fs.mkdirSync('/release',{recursive:true});\n execFileSync('tar',['xzf','-','-C','/release','--no-same-owner'],{input:bytes});\n process.chdir('/release');\n execFileSync('npm',['ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{stdio:'ignore'});\n await import('file:///release/circuit-tracing-server.mjs');\n})().catch(()=>{console.error('Trace web bootstrap failed');process.exit(1)});\n"
+      ]
+    },
+    "prepare-worker": {
+      "image": "python:3.12-slim-bookworm@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d",
+      "platform": "linux/amd64",
+      "volumes": [
+        "trace-installed:/trace-installed",
+        "trace-socket:/trace-socket"
+      ],
+      "environment": {
+        "ARTIFACT_URL": "https://data-loom-vert.vercel.app/releases/trace-runtime-v1.tgz",
+        "ARTIFACT_SHA": "807438a3b4835fa1b16f00584f860ef9a72407ead1586d09ebe09b47bf0d891d",
+        "HF_TOKEN": "${HF_TOKEN}",
+        "HF_HUB_CACHE": "/trace-installed/hf",
+        "HF_HUB_DISABLE_TELEMETRY": "1",
+        "HF_HUB_DOWNLOAD_TIMEOUT": "120",
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1"
+      },
+      "command": [
+        "python",
+        "-c",
+        "\nimport hashlib,io,os,pathlib,subprocess,sys,tarfile,urllib.request\nos.chown('/trace-socket',10001,10001)\npathlib.Path('/trace-socket').chmod(0o770)\nif not os.environ.get('HF_TOKEN'):\n    raise SystemExit(0)\ndata=urllib.request.urlopen(os.environ['ARTIFACT_URL'],timeout=180).read()\nif hashlib.sha256(data).hexdigest()!=os.environ['ARTIFACT_SHA']:\n    raise SystemExit('Trace artifact digest mismatch')\nwith tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:\n    archive.extractall('/release',filter='data')\npathlib.Path('/trace-installed/hf').mkdir(exist_ok=True)\ncmd=[sys.executable,'/release/bootstrap-worker.py']\nsubprocess.run(cmd,check=True)\ndest=pathlib.Path('/trace-installed/worker.py')\ndest.write_bytes(pathlib.Path('/release/workers/circuit-tracing/worker.py').read_bytes())\ndest.chmod(0o644)\n"
+      ]
+    },
+    "worker": {
+      "image": "python:3.12-slim-bookworm@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d",
+      "platform": "linux/amd64",
+      "restart": "unless-stopped",
+      "user": "10001:10001",
+      "network_mode": "none",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "tmpfs": [
+        "/tmp"
+      ],
+      "volumes": [
+        "trace-installed:/trace-installed:ro",
+        "trace-socket:/trace-socket"
+      ],
+      "environment": {
+        "CIRCUIT_TRACING_SOCKET": "/trace-socket/worker.sock",
+        "HF_HUB_CACHE": "/trace-installed/hf",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "HOME": "/tmp",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "command": [
+        "/bin/sh",
+        "-c",
+        "while test ! -r /trace-installed/worker.py; do sleep 5; done; rm -f /trace-socket/worker.sock; exec /trace-installed/venv/bin/python /trace-installed/worker.py"
+      ]
+    }
+  },
+  "volumes": {
+    "trace-installed": {},
+    "trace-socket": {},
+    "trace-state": {}
+  }
+}

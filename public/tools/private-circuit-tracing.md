@@ -14,3 +14,9 @@ The summary contains no prompt, completion, token positions, raw activations or 
 4. Check `GET /api/private-circuit-tracing/status`, then verify a synthetic sealed prompt in the Account panel before accepting sensitive data. A status of `enabled: false` indicates that the gated workload or worker is unavailable.
 
 The deployment must keep the worker and all model inputs inside the attested boundary. Run the worker with OS-enforced network and resource isolation, and use independently distributed measurements for its complete workload.
+
+## Isolated release
+
+The dedicated trace deployment uses `circuit-tracing.html` and `circuit-tracing-server.mjs`. Build the frontend with `npx vite build --config deploy/vite.circuit.config.mjs`. The isolated Compose references a digest-pinned release containing that build, the Node dependency lockfile, server source, the offline worker, the worker preparation script and the pinned upstream circuit-tracer source.
+
+The preparation container caches the approved model and transcoders. Runtime tracing runs as a non-root user with networking disabled and a read-only model mount. It shares only a Unix socket with the trace API. The trace API has its own wallet sessions and database and has no marketplace or payment credentials.

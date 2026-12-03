@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private Circuit Tracing · Data Loom</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><a class="wordmark" href="https://dataloom.live/">DATA LOOM</a></header>
+  <main>
+    <div class="view-heading">
+      <p class="eyebrow">CONFIDENTIAL COMPUTE</p>
+      <h2>Private Circuit Tracing</h2>
+      <p>Trace up to three continuation tokens with Gemma 2 2B IT and receive an attested feature summary.</p>
+    </div>
+    <section class="upload-panel">
+      <label>Wallet<select id="trace-wallet"></select></label>
+      <button id="trace-login" type="button" class="secondary">Sign in with wallet ↗</button>
+      <button id="trace-logout" type="button" class="secondary" hidden>Sign out</button>
+      <p id="trace-account-status" role="status"></p>
+    </section>
+    <section id="private-circuit-tracing" class="upload-panel" hidden>
+      <form>
+        <label>Private prompt (up to 96 model tokens including formatting)<textarea maxlength="512" required></textarea></label>
+        <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+        <label class="consent"><input type="checkbox" required> Run this prompt privately and release the ranked feature summary to me.</label>
+        <button class="primary" type="submit">Run private trace ↗</button>
+        <p role="status"></p>
+      </form>
+      <ol></ol>
+      <button class="secondary" type="button" data-trace-download hidden>Download attested summary ↓</button>
+    </section>
+  </main>
+  <script type="module" src="/circuit-tracing-page.js"></script>
+</body>
+</html>
