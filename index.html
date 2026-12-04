@@ -132,7 +132,24 @@
 <div id="sealed-upload-pins-control" hidden>
 <label>Independently verified Data Loom measurements<input id="sealed-upload-pins" type="file" accept=".json,application/json"></label>
 <p class="account-note">Choose a measurement file from a trusted source independent of this upload endpoint. Your browser verifies the key before encrypting your draft. <a href="/tools/sealed-uploads.md" target="_blank" rel="noopener">How sealed uploads work ↗</a></p>
-</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="quantum-inference" class="contribution-panel" hidden>
+</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="data-commissions" class="contribution-panel" hidden>
+  <h3>Private Data Commissions</h3>
+  <p data-commission-terms></p>
+  <p><a href="/tools/private-data-commissions.md">How commissions work ↗</a></p>
+  <form>
+    <label>Contributor wallet<input name="contributor" required></label>
+    <label>What data should they collect?<textarea name="brief" minlength="10" maxlength="2000" required></textarea></label>
+    <label>Unique record ID field<input name="recordIdField" maxlength="100" required></label>
+    <label>Category field<input name="categoryField" maxlength="100" required></label>
+    <label>Category quotas (JSON)<textarea name="quotas" required placeholder='[{"category":"cracked","minimum":500}]'></textarea></label>
+    <label>Budget in USDC<input name="price" type="number" min="0.01" max="1000" step="0.01" required></label>
+    <label class="consent"><input type="checkbox" required> I agree to these commission terms.</label>
+    <button class="primary" type="submit">Request private data ↗</button>
+  </form>
+  <p role="status"></p>
+  <div data-commissions-list></div>
+</section>
+<section id="quantum-inference" class="contribution-panel" hidden>
   <h3>Quantum-Safe Confidential Inference</h3>
   <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
   <form>

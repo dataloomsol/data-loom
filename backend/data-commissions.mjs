@@ -1,0 +1,151 @@
+import {randomBytes, randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {hash, validWallet} from './security.mjs';
+import {installSealedEndpoint} from './sealed-uploads.mjs';
+import {buildPayment, verifyPayment} from './settlement.mjs';
+
+const base = '/api/data-commissions';
+const deliveryPurpose = 'dataloom-commission-delivery-xwing-v1';
+const uuid = z.string().uuid();
+const label = z.string().trim().min(1).max(100);
+const terms = 'Private Data Commission v1. Internal evaluation only. No resale, redistribution, or training. The contributor retains ownership. Buyer signs a mainnet USDC payment after reviewing the coverage report. 70% contributor, 30% platform.';
+const request = z.strictObject({
+  contributor: z.string().refine(validWallet),
+  brief: z.string().trim().min(10).max(2000),
+  recordIdField: label,
+  categoryField: label,
+  quotas: z.array(z.strictObject({category: label, minimum: z.number().int().min(1).max(10000)})).min(1).max(30),
+  price: z.number().int().min(10000).max(1000000000),
+  consent: z.literal(true)
+}).refine(value => value.recordIdField !== value.categoryField &&
+  new Set(value.quotas.map(quota => normalize(quota.category))).size === value.quotas.length &&
+  value.quotas.reduce((sum, quota) => sum + quota.minimum, 0) <= 10000);
+const delivery = z.strictObject({id: uuid, records: z.array(z.record(z.string(), z.json())).min(1).max(10000), consent: z.literal(true)});
+const normalize = value => value.normalize('NFC').trim().toLowerCase();
+
+export function assessCommission(records, {recordIdField, categoryField, quotas}) {
+  const seen = new Set();
+  const counts = new Map();
+  let invalid = 0;
+  let duplicates = 0;
+  for (const row of records) {
+    const id = Object.hasOwn(row, recordIdField) && row[recordIdField];
+    const category = Object.hasOwn(row, categoryField) && row[categoryField];
+    if (typeof id !== 'string' || !normalize(id) || typeof category !== 'string' || !normalize(category)) {
+      invalid++;
+      continue;
+    }
+    if (seen.has(normalize(id))) {
+      duplicates++;
+      continue;
+    }
+    seen.add(normalize(id));
+    const key = normalize(category);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const coverage = quotas.map(({category, minimum}) => ({category, minimum, met: (counts.get(normalize(category)) || 0) >= minimum}));
+  return {passed: !invalid && !duplicates && coverage.every(row => row.met), coverage, invalid, duplicates};
+}
+
+export async function installDataCommissions(app, {
+  db, storage, env, approvedHost, payments, authenticated, attestationClient,
+  build = buildPayment, verify = verifyPayment, collateralForQuote
+}) {
+  const enabled = env.ENABLE_DATA_COMMISSIONS === 'true' && approvedHost && Boolean(attestationClient) && env.CONFIDENTIAL_RUNTIME === 'phala';
+  app.get(base + '/status', (_req, res) => res.json({enabled, payments: enabled && payments, terms}));
+  if (!enabled) return;
+  await db.query(`CREATE TABLE IF NOT EXISTS data_commissions (
+    id TEXT PRIMARY KEY, buyer TEXT NOT NULL, contributor TEXT NOT NULL, spec TEXT NOT NULL,
+    state TEXT NOT NULL, delivery TEXT, commitment TEXT, report TEXT, quote TEXT, signature TEXT UNIQUE,
+    created BIGINT NOT NULL
+  )`);
+  const get = req => db.one('SELECT * FROM data_commissions WHERE id=? AND (buyer=? OR contributor=?)',
+    [uuid.parse(req.params.id), req.wallet, req.wallet]);
+  const describe = row => ({
+    id: row.id, buyer: row.buyer, contributor: row.contributor, state: row.state,
+    ...JSON.parse(row.spec), report: row.report && JSON.parse(row.report),
+    payment: row.quote && {summary: JSON.parse(row.quote).summary, lastValidBlockHeight: JSON.parse(row.quote).lastValidBlockHeight},
+    signature: row.signature, commitment: row.commitment, terms
+  });
+  const sendQuote = (value, version, res) => {
+    const quote = JSON.parse(value);
+    if (quote.version !== version) return res.status(409).json({error: 'Use a wallet that supports the original checkout transaction version.'});
+    return res.json(quote);
+  };
+  const conflict = res => res.status(409).json({error: 'This commission no longer allows that action.'});
+
+  app.get(base, authenticated, async (req, res) => {
+    const {rows} = await db.query('SELECT * FROM data_commissions WHERE buyer=? OR contributor=? ORDER BY created DESC LIMIT 100', [req.wallet, req.wallet]);
+    res.json({commissions: rows.map(describe)});
+  });
+  app.post(base, authenticated, async (req, res) => {
+    const {contributor, consent, ...spec} = request.parse(req.body);
+    if (contributor === req.wallet) return res.status(400).json({error: 'Choose a different contributor wallet.'});
+    const id = randomUUID();
+    const row = await db.one(`INSERT INTO data_commissions(id,buyer,contributor,spec,state,created)
+      VALUES(?,?,?,?,'requested',?) RETURNING *`, [id, req.wallet, contributor, JSON.stringify(spec), Date.now()]);
+    res.status(201).json(describe(row));
+  });
+  app.post(base + '/:id/claim', authenticated, async (req, res) => {
+    z.strictObject({consent: z.literal(true)}).parse(req.body);
+    const row = await db.one("UPDATE data_commissions SET state='collecting' WHERE id=? AND contributor=? AND state='requested' RETURNING *",
+      [uuid.parse(req.params.id), req.wallet]);
+    return row ? res.json(describe(row)) : conflict(res);
+  });
+  installSealedEndpoint(app, {base: base + '/delivery', purpose: deliveryPurpose, enabled, authenticated, attestationClient, collateralForQuote, plaintextLimit: 512 * 1024,
+    async accept(req, res, body) {
+      const {id, records} = delivery.parse(body);
+      const row = await db.one('SELECT * FROM data_commissions WHERE id=? AND contributor=?', [id, req.wallet]);
+      if (!row || row.contributor !== req.wallet || row.state !== 'collecting') return conflict(res);
+      const report = assessCommission(records, JSON.parse(row.spec));
+      if (!report.passed) return res.json({report});
+      const object = randomUUID();
+      const salt = randomBytes(32).toString('hex');
+      const commitment = hash(JSON.stringify([row.id, salt, records]));
+      await storage.put(object, {records, salt});
+      let saved;
+      try {
+        saved = await db.one("UPDATE data_commissions SET state='qualified',delivery=?,commitment=?,report=? WHERE id=? AND state='collecting' RETURNING *",
+          [object, commitment, JSON.stringify(report), row.id]);
+      } finally {
+        if (!saved) await storage.remove(object).catch(() => {});
+      }
+      return saved ? res.json(describe(saved)) : conflict(res);
+    }
+  });
+  app.post(base + '/:id/checkout', authenticated, async (req, res) => {
+    const {version} = z.strictObject({accept: z.literal(true), version: z.union([z.literal(0), z.literal(1)])}).parse(req.body);
+    const row = await get(req);
+    if (!row || row.buyer !== req.wallet || !['qualified', 'checkout'].includes(row.state)) return conflict(res);
+    if (!payments) return res.status(503).json({error: 'Commission payments are unavailable.'});
+    if (row.quote) return sendQuote(row.quote, version, res);
+    const quote = {...await build({buyer: row.buyer, seller: row.contributor, platform: env.PLATFORM_WALLET,
+      price: JSON.parse(row.spec).price, id: row.id, commitment: row.commitment, license: terms, version, rpcUrl: env.SOLANA_RPC_URL}), version};
+    const issued = await db.one("UPDATE data_commissions SET state='checkout',quote=? WHERE id=? AND state='qualified' RETURNING quote",
+      [JSON.stringify(quote), row.id]);
+    const current = issued || await get(req);
+    return current?.quote ? sendQuote(current.quote, version, res) : conflict(res);
+  });
+  app.post(base + '/:id/confirm', authenticated, async (req, res) => {
+    const {signature} = z.strictObject({signature: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/)}).parse(req.body);
+    const row = await get(req);
+    if (!row || row.buyer !== req.wallet || !row.quote || (row.signature && row.signature !== signature)) return conflict(res);
+    if (row.signature) return res.json(describe(row));
+    try {
+      await verify(signature, JSON.parse(row.quote).message, env.SOLANA_RPC_URL);
+    } catch {
+      return res.status(409).json({error: 'Payment verification is pending or the signature does not match this commission.'});
+    }
+    const paid = await db.one("UPDATE data_commissions SET state='paid',signature=? WHERE id=? AND state='checkout' RETURNING *", [signature, row.id]);
+    const current = paid || await get(req);
+    return current?.signature === signature ? res.json(describe(current)) : conflict(res);
+  });
+  app.get(base + '/:id/download', authenticated, async (req, res) => {
+    const row = await get(req);
+    if (!row || row.buyer !== req.wallet || row.state !== 'paid') return res.sendStatus(404);
+    const result = await storage.get(row.delivery);
+    if (hash(JSON.stringify([row.id, result.salt, result.records])) !== row.commitment) throw Error('Commission commitment mismatch');
+    res.set({'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="commission-${row.id}.json"`})
+      .json({records: result.records, salt: result.salt, commitment: row.commitment, terms});
+  });
+}

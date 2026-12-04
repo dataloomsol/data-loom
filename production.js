@@ -1,3 +1,4 @@
+import {initDataCommissions} from './data-commissions.js';
 import {initQuantumInference} from './quantum-inference.js';
 import {initPrivateCircuitTracing} from './private-circuit-tracing.js';
 import {initPrivateDataRouter} from './private-data-router.js';
@@ -320,6 +321,21 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
+  initDataCommissions({api,identity:()=>identity,async paymentWallet(buyer){
+    if(account?.address!==buyer)await walletChoice();
+    if(identity!==buyer||account?.address!==buyer)throw Error('Select the commission buyer wallet.');
+    const chosen=account, feature=wallet?.features['solana:signAndSendTransaction'];
+    const versions=feature?.supportedTransactionVersions||[];
+    const version=versions.includes(0)?0:versions.includes(1)?1:null;
+    if(version===null||!chosen.features.includes('solana:signAndSendTransaction'))throw Error('Wallet cannot submit this transaction.');
+    return {version,async send(wire){
+      if(identity!==buyer||account!==chosen)throw Error('Wallet changed before payment.');
+      const transaction=Uint8Array.from(atob(wire),c=>c.charCodeAt(0));
+      const [result]=await feature.signAndSendTransaction({account:chosen,chain:'solana:mainnet',transaction,options:{commitment:'confirmed'}});
+      if(!result?.signature)throw Error('Check wallet history for the submitted signature.');
+      return bs58.encode(result.signature);
+    }};
+  }});
   initQuantumInference({api,identity:()=>identity});
   initPrivateCircuitTracing({api,requireIdentity,identity:()=>identity});
   initPrivateDataRouter({api,identity:()=>identity,requireIdentity,money,openCheckout:next=>{
