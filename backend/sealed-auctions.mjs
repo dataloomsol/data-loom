@@ -42,7 +42,8 @@ export async function installSealedAuctions(app,{db,authenticated,env,approvedHo
     const datasetRow = await db.transaction(async tx => {
       const locked = await tx.one(`UPDATE datasets SET state='auction' WHERE id=? AND owner=? AND state='draft'
         AND NOT EXISTS (SELECT 1 FROM orders WHERE dataset=?) AND NOT EXISTS (SELECT 1 FROM licenses WHERE dataset=?)
-        AND NOT EXISTS (SELECT 1 FROM consent_state WHERE dataset=? AND paused=1) RETURNING commitment`,
+        AND NOT EXISTS (SELECT 1 FROM consent_state WHERE dataset=? AND paused=1)
+        AND NOT EXISTS (SELECT 1 FROM data_royalties WHERE derivative=datasets.id) RETURNING commitment`,
         [dataset,req.wallet,dataset,dataset,dataset]);
       if (!locked) return null;
       await tx.query('INSERT INTO sealed_auctions VALUES(?,?,?,?,?,?,?,0,NULL)',

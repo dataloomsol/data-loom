@@ -38,7 +38,7 @@ export async function installDataEscrow(app,{db,storage,authenticated,env={},cha
  });
  async function checkDataset(req,row){
   const {dataset,consent}=z.object({dataset:uuid,consent:z.literal(true)}).strict().parse(req.body);
-  const d=await db.one(`SELECT * FROM datasets d WHERE d.id=? AND d.owner=? AND d.state<>'published' AND ${unpaused}`,[dataset,req.wallet]);
+  const d=await db.one(`SELECT * FROM datasets d WHERE d.id=? AND d.owner=? AND d.state<>'published' AND ${unpaused} AND NOT EXISTS (SELECT 1 FROM data_royalties r WHERE r.derivative=d.id)`,[dataset,req.wallet]);
   if(!d||req.wallet!==row.contributor)throw Error('Your active private dataset is required');
   const source=await storage.get(dataset),terms=await storage.get(row.object_id);
   return {dataset:d,source,report:evaluateEscrow(source.content,terms.criteria)};

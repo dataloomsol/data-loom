@@ -1,3 +1,4 @@
+import {initDataRoyalties} from './data-royalties.js';
 import {initDataCommissions} from './data-commissions.js';
 import {initQuantumInference} from './quantum-inference.js';
 import {initPrivateCircuitTracing} from './private-circuit-tracing.js';
@@ -176,7 +177,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     const supported=sendFeature.supportedTransactionVersions||[];const version=supported.includes(1)?1:supported.includes(0)?0:null;if(version===null)throw Error('This wallet does not support a compatible transaction version.');
     const order=await api('/api/orders',{dataset:id,version,...(offer&&{[offer.exclusive?'exclusive':'auction']:offer.id})});if(order.simulation!==true)throw Error('The server did not confirm a successful transaction simulation.');
     payment={...order,buyer:identity,dataset:id,terms:order.terms||status?.licenses?.[dataset.license]||'',wallet,account};
-    const summary=order.summary;$('#payment-summary').innerHTML=`<div class="payment-row"><strong>Network</strong><span>Solana mainnet · real USDC</span></div><div class="payment-row"><strong>Dataset</strong><span>${escape(dataset.title)}</span></div><div class="payment-row"><strong>Total</strong><span>${money(summary.price)} USDC</span></div><div class="payment-row"><strong>Contributor / 70%</strong><span>${money(summary.sellerAmount)} USDC<br>${escape(summary.seller)}</span></div><div class="payment-row"><strong>Platform / 30%</strong><span>${money(summary.platformAmount)} USDC<br>${escape(summary.platform)}</span></div><div class="payment-row"><strong>Fee payer</strong><span>${escape(summary.feePayer||identity)}</span></div><div class="payment-row"><strong>USDC mint</strong><span>${escape(summary.mint)}</span></div><div class="payment-row"><strong>Estimated network fee</strong><span>${escape(summary.estimatedNetworkFeeLamports??'Unknown')} lamports, plus applicable account rent</span></div><details><summary>License: ${escape(dataset.license)}</summary><p>${escape(payment.terms)}</p></details>`;
+    const summary=order.summary;$('#payment-summary').innerHTML=`<div class="payment-row"><strong>Network</strong><span>Solana mainnet · real USDC</span></div><div class="payment-row"><strong>Dataset</strong><span>${escape(dataset.title)}</span></div><div class="payment-row"><strong>Total</strong><span>${money(summary.price)} USDC</span></div><div class="payment-row"><strong>${summary.royalties?.length?'Derivative seller':'Contributor / 70%'}</strong><span>${money(summary.sellerAmount)} USDC<br>${escape(summary.seller)}</span></div> ${(summary.royalties||[]).map(item=>`<div class="payment-row"><strong>Source royalty</strong><span>${money(item.amount)} USDC<br>${escape(item.recipient)}</span></div>`).join('')}<div class="payment-row"><strong>Platform / 30%</strong><span>${money(summary.platformAmount)} USDC<br>${escape(summary.platform)}</span></div><div class="payment-row"><strong>Fee payer</strong><span>${escape(summary.feePayer||identity)}</span></div><div class="payment-row"><strong>USDC mint</strong><span>${escape(summary.mint)}</span></div><div class="payment-row"><strong>Estimated network fee</strong><span>${escape(summary.estimatedNetworkFeeLamports??'Unknown')} lamports, plus applicable account rent</span></div><details><summary>License: ${escape(dataset.license)}</summary><p>${escape(payment.terms)}</p></details>`;
     $('#payment-consent').checked=false;$('#payment-send').disabled=true;$('#payment-progress').textContent='Simulation passed. No payment has been signed or sent.';$('#payment-dialog').showModal();
   }
   $('#payment-consent').onchange=()=>$('#payment-send').disabled=!$('#payment-consent').checked||sending||payment?.attempted;
@@ -321,6 +322,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
+  initDataRoyalties({api,identity:()=>identity});
   initDataCommissions({api,identity:()=>identity,async paymentWallet(buyer){
     if(account?.address!==buyer)await walletChoice();
     if(identity!==buyer||account?.address!==buyer)throw Error('Select the commission buyer wallet.');

@@ -132,7 +132,21 @@
 <div id="sealed-upload-pins-control" hidden>
 <label>Independently verified Data Loom measurements<input id="sealed-upload-pins" type="file" accept=".json,application/json"></label>
 <p class="account-note">Choose a measurement file from a trusted source independent of this upload endpoint. Your browser verifies the key before encrypting your draft. <a href="/tools/sealed-uploads.md" target="_blank" rel="noopener">How sealed uploads work ↗</a></p>
-</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="data-commissions" class="contribution-panel" hidden>
+</div></div><button id="store-contribution" type="submit" class="primary">Upload reviewed draft ↗</button><p class="micro">UPLOAD DOES NOT PUBLISH. PUBLISHING IS A SEPARATE ACTION BELOW.</p></form><section id="data-royalties" class="contribution-panel" hidden>
+  <h3>Private Data Royalties</h3>
+  <p>Request permission to sell a specific derivative. Approved source royalties are paid from the seller’s share of every standard USDC sale. <a href="/tools/private-data-royalties.md">How royalties work ↗</a></p>
+  <form>
+    <label>Derivative version<select name="derivative" required></select></label>
+    <label>Source versions and royalty rates<textarea name="sources" required placeholder='[{"dataset":"source-version-uuid","basisPoints":500}]'></textarea></label>
+    <p>100 basis points equals 1% of the sale price. Copy each source version ID from the contributor.</p>
+    <label class="consent"><input type="checkbox" required> I agree to the fixed royalty rates for this derivative.</label>
+    <button type="submit" class="primary">Request source approval ↗</button>
+  </form>
+  <button type="button" class="secondary" data-refresh>Refresh agreements</button>
+  <p role="status"></p>
+  <div data-agreements></div>
+</section>
+<section id="data-commissions" class="contribution-panel" hidden>
   <h3>Private Data Commissions</h3>
   <p data-commission-terms></p>
   <p><a href="/tools/private-data-commissions.md">How commissions work ↗</a></p>

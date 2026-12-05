@@ -46,7 +46,8 @@ export async function installExclusivity(app,{db,authenticated,protectedRuntime,
     }
     const result = await db.transaction(async tx=>{
       const d = await tx.one("UPDATE datasets SET state=state WHERE id=? AND owner=? AND state='draft' RETURNING *",[dataset,req.wallet]);
-      if (!d || await tx.one('SELECT id FROM orders WHERE dataset=? LIMIT 1',[dataset]) ||
+      if (!d || await tx.one('SELECT derivative FROM data_royalties WHERE derivative=?',[dataset]) ||
+          await tx.one('SELECT id FROM orders WHERE dataset=? LIMIT 1',[dataset]) ||
           await tx.one('SELECT id FROM licenses WHERE dataset=? LIMIT 1',[dataset]) ||
           await tx.one('SELECT dataset FROM consent_state WHERE dataset=? AND paused=1',[dataset])) return null;
       if (d.license==='research-v1' && !['research','model-evaluation'].includes(use)) return null;

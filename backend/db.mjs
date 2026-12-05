@@ -34,6 +34,17 @@ export async function openDb(env=process.env){
   }finally{client?.release();}
  });
  const schema=[
+ `CREATE TABLE IF NOT EXISTS data_royalties (
+    derivative TEXT NOT NULL, source TEXT NOT NULL, source_owner TEXT NOT NULL,
+    source_commitment TEXT NOT NULL, derivative_commitment TEXT NOT NULL,
+    basis_points INTEGER NOT NULL, approved INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (derivative, source)
+  )`,
+ `CREATE TABLE IF NOT EXISTS order_royalties (
+    order_id TEXT NOT NULL, source TEXT NOT NULL, recipient TEXT NOT NULL, amount BIGINT NOT NULL,
+    PRIMARY KEY (order_id, source)
+  )`,
+
  'CREATE TABLE IF NOT EXISTS data_recalls (dataset TEXT PRIMARY KEY, commitment TEXT NOT NULL, created BIGINT NOT NULL)',
  'CREATE TABLE IF NOT EXISTS consent_state (dataset TEXT PRIMARY KEY, paused INTEGER NOT NULL, changed BIGINT NOT NULL)',
  'CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, wallet TEXT NOT NULL, message TEXT NOT NULL, expires BIGINT NOT NULL)',

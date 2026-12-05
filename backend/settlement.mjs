@@ -7,7 +7,7 @@ export const DATALOOM='8SymmzsWdQBweqCK1p35MGNCwgw8FgPRdL4KPckdata';
 export const GENESIS='5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
 export function rpcClient(url){return async(method,params=[])=>{const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(20000)});if(!response.ok)throw Error('Solana RPC unavailable');const body=await response.json();if(body.error)throw Error('Solana RPC rejected request: '+String(body.error.message).slice(0,160));return body.result}}
 export async function checkMainnet(rpc){if(await rpc('getGenesisHash')!==GENESIS)throw Error('RPC is not Solana mainnet');const mint=await rpc('getAccountInfo',[USDC,{encoding:'jsonParsed',commitment:'confirmed'}]);if(mint?.value?.owner!==TOKEN_PROGRAM_ADDRESS||mint?.value?.data?.parsed?.info?.decimals!==6)throw Error('Invalid mainnet USDC mint');}
-export async function buildPayment({buyer,seller,platform,price,id,commitment,license,version=0,rpcUrl,rpcOverride,buybackWallet,bountyOwners,trialContributors,paymentMint=USDC}){
+export async function buildPayment({buyer,seller,platform,price,id,commitment,license,version=0,rpcUrl,rpcOverride,buybackWallet,bountyOwners,trialContributors,royalties=[],paymentMint=USDC}){
  const rpc=rpcOverride||rpcClient(rpcUrl);await checkMainnet(rpc);const signer=createNoopSigner(address(buyer)),mint=address(paymentMint);
  let amounts;
  let discount=0n,burn=0n;
@@ -29,6 +29,16 @@ export async function buildPayment({buyer,seller,platform,price,id,commitment,li
  if(buyer===seller)throw Error('You already own this dataset');
  if(buybackWallet){address(buybackWallet);amounts.buyback=BigInt(price)*15n/100n;amounts.platform-=amounts.buyback;}
  const ata=async owner=>(await findAssociatedTokenPda({owner:address(owner),mint,tokenProgram:TOKEN_PROGRAM_ADDRESS}))[0];const source=await ata(buyer);const recipients=new Map();for(const [owner,amount] of [[seller,amounts.seller],[platform,amounts.platform],...(buybackWallet?[[buybackWallet,amounts.buyback]]:[])])recipients.set(owner,(recipients.get(owner)||0n)+amount);
+ if(royalties.length){
+   if(paymentMint!==USDC||bountyOwners||trialContributors||buybackWallet)throw Error('Unsupported royalty checkout');
+   const total=royalties.reduce((sum,item)=>sum+BigInt(item.amount),0n);
+   if(total>amounts.seller||royalties.some(item=>BigInt(item.amount)<0n))throw Error('Invalid royalty amounts');
+   amounts.seller-=total;
+   recipients.set(seller,recipients.get(seller)-total);
+   for(const {recipient,amount} of royalties){
+     if(BigInt(amount)>0n)recipients.set(recipient,(recipients.get(recipient)||0n)+BigInt(amount));
+   }
+ }
  if(bountyOwners){
    if(bountyOwners.length<1||bountyOwners.length>5||new Set(bountyOwners).size!==bountyOwners.length||bountyOwners.includes(buyer))throw Error('Invalid bounty recipients');
    recipients.clear();
@@ -55,7 +65,7 @@ export async function buildPayment({buyer,seller,platform,price,id,commitment,li
  if(version===1){const kitRpc=createSolanaRpc(rpcUrl);message=await estimateAndSetResourceLimitsFactory(estimateResourceLimitsFactory({rpc:kitRpc}))(fillTransactionMessageProvisoryResourceLimits(message));}
  const tx=compileTransaction(message),wire=Buffer.from(getTransactionEncoder().encode(tx)).toString('base64');const simulation=await rpc('simulateTransaction',[wire,{encoding:'base64',sigVerify:false,commitment:'confirmed'}]);if(simulation.value.err)throw Error('Simulation failed. Check your mainnet SOL and USDC balances, then retry.');
  const fee=await rpc('getFeeForMessage',[Buffer.from(tx.messageBytes).toString('base64'),{commitment:'confirmed'}]);
- return{quoteSlot:block.context?.slot,lastValidBlockHeight:Number(block.value.lastValidBlockHeight),transaction:wire,message:Buffer.from(tx.messageBytes).toString('base64'),simulation:true,summary:{network:'solana:mainnet',mint:paymentMint,currency:paymentMint===DATALOOM?'DATALOOM':'USDC',feePayer:buyer,price:String(BigInt(price)-discount),...(paymentMint===DATALOOM?{listedPrice:String(price),discountAmount:String(discount),burnAmount:String(burn)}:{}),sellerAmount:String(amounts.seller),platformAmount:String(amounts.platform),seller,platform,...(buybackWallet?{buybackWallet,buybackAmount:String(amounts.buyback),buybackStatus:'Reserved USDC only; no tokens have been bought or burned'}:{}),estimatedNetworkFeeLamports:fee.value==null?null:String(fee.value),note:'Buyer also pays SOL rent for recipient token accounts if they do not exist.'}};
+ return{quoteSlot:block.context?.slot,lastValidBlockHeight:Number(block.value.lastValidBlockHeight),transaction:wire,message:Buffer.from(tx.messageBytes).toString('base64'),simulation:true,summary:{network:'solana:mainnet',mint:paymentMint,currency:paymentMint===DATALOOM?'DATALOOM':'USDC',feePayer:buyer,price:String(BigInt(price)-discount),...(paymentMint===DATALOOM?{listedPrice:String(price),discountAmount:String(discount),burnAmount:String(burn)}:{}),sellerAmount:String(amounts.seller),platformAmount:String(amounts.platform),seller,platform,...(royalties.length?{royalties}:{}),...(buybackWallet?{buybackWallet,buybackAmount:String(amounts.buyback),buybackStatus:'Reserved USDC only; no tokens have been bought or burned'}:{}),estimatedNetworkFeeLamports:fee.value==null?null:String(fee.value),note:'Buyer also pays SOL rent for recipient token accounts if they do not exist.'}};
 }
 export function validatePaymentResult(result,expectedMessage){if(!result||!result.meta||result.meta.err!==null)throw Error('Payment is not finalized successfully');if(!Array.isArray(result.transaction)||result.transaction[1]!=='base64')throw Error('Unexpected transaction encoding');const decoded=getTransactionDecoder().decode(Buffer.from(result.transaction[0],'base64'));if(Buffer.from(decoded.messageBytes).toString('base64')!==expectedMessage)throw Error('Transaction does not match this purchase');return true;}
 export async function verifyPayment(signature,message,rpcUrl){const rpc=rpcClient(rpcUrl);await checkMainnet(rpc);const result=await rpc('getTransaction',[signature,{encoding:'base64',commitment:'finalized',maxSupportedTransactionVersion:1}]);validatePaymentResult(result,message);return result;}

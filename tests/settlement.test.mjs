@@ -71,3 +71,25 @@ test('Data Loom checkout pins the mint and transfers the exact 70/30 split',asyn
  freezeAuthority=seller;
  await assert.rejects(buildPayment(input),/Invalid Data Loom mint/);
 });
+
+test('a derivative purchase pays source royalties from the seller share in the same USDC transaction', async () => {
+ const buyer='GKFXhctEm8VQpejF7QK8hQptQmhS4rkj1hTehrXofoH5',seller='9zzN2FkbG2AwHZCH1cnH6Wxo4V7YzFoKKqJXRvLATohJ';
+ const first='2D62VWkneJduLzDkKcPUXmJtDxSbn4Ts7bxAkwq5oKSx', second='DLvkyaK9St7RYXxw5i72A5mP4zKphLFo8UZZu5mKSUBd';
+ const royalties=[{source:'one',recipient:first,amount:'5000'},{source:'two',recipient:second,amount:'10000'}];
+ const quote=await buildPayment({buyer,seller,platform:'11111111111111111111111111111111',
+  royalties,price:100001,id:'royalty-order',commitment:'a'.repeat(64),license:'terms',
+  rpcOverride:async method=>{
+   if(method==='getGenesisHash')return GENESIS;
+   if(method==='getAccountInfo')return {value:{owner:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',data:{parsed:{info:{decimals:6}}}}};
+   if(method==='getLatestBlockhash')return {value:{blockhash:'11111111111111111111111111111111',lastValidBlockHeight:100}};
+   if(method==='simulateTransaction')return {value:{err:null}};
+   if(method==='getFeeForMessage')return {value:5000};
+   throw Error(method);
+  }});
+ const tx=getTransactionDecoder().decode(Buffer.from(quote.transaction,'base64'));
+ const message=getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+ const transfers=message.instructions.filter(i=>i.data?.length===10&&i.data[0]===12);
+ assert.deepEqual(transfers.map(i=>Buffer.from(i.data).readBigUInt64LE(1)),[55000n,30001n,5000n,10000n]);
+ assert.deepEqual(quote.summary.royalties,royalties);
+ assert.equal(quote.summary.sellerAmount,'55000');
+});

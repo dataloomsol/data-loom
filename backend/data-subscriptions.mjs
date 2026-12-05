@@ -145,7 +145,8 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
       if(!locked||Number(locked.expires)<=Date.now()||!await licensedRoot(tx,locked))return null;
       const active=await tx.one(`UPDATE datasets SET state=state WHERE id=? AND owner=? AND commitment=?
         AND state IN ('draft','subscription') RETURNING id`,[version,req.wallet,source.commitment]);
-      if(!active||await tx.one('SELECT id FROM orders WHERE dataset=? LIMIT 1',[version])||
+      if(!active||await tx.one('SELECT derivative FROM data_royalties WHERE derivative=?',[version])||
+        await tx.one('SELECT id FROM orders WHERE dataset=? LIMIT 1',[version])||
         await tx.one('SELECT id FROM licenses WHERE dataset=? LIMIT 1',[version])||
         await tx.one('SELECT dataset FROM consent_state WHERE dataset=? AND paused=1',[version]))return null;
       await tx.query("UPDATE datasets SET state='subscription' WHERE id=?",[version]);
