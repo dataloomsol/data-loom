@@ -146,6 +146,25 @@
   <p role="status"></p>
   <div data-agreements></div>
 </section>
+<section id="improvement-bonuses" class="contribution-panel" hidden>
+  <h3>Model Improvement Bonuses</h3>
+  <p>Agree on a bonus before testing a contributor’s data against your private holdout. <a href="/tools/model-improvement-bonuses.md">How bonuses work ↗</a></p>
+  <form>
+    <label>Private holdout<select name="benchmark" required></select></label>
+    <label>Baseline training version<select name="baseline" required></select></label>
+    <label>Contributor training version ID<input name="candidate" required></label>
+    <label>Minimum rounded accuracy gain<select name="threshold" required>
+      <option value="20">20 percentage points</option><option value="40">40 percentage points</option>
+      <option value="60">60 percentage points</option><option value="80">80 percentage points</option>
+      <option value="100">100 percentage points</option></select></label>
+    <label>Bonus in USDC<input name="price" type="number" min="0.01" max="1000" step="0.01" required></label>
+    <label class="consent"><input type="checkbox" required> I agree to the fixed inputs, scoring rule, and voluntary bonus terms.</label>
+    <button type="submit" class="primary">Propose bonus ↗</button>
+  </form>
+  <button type="button" class="secondary" data-refresh>Refresh agreements</button>
+  <p role="status"></p>
+  <div data-bonuses></div>
+</section>
 <section id="data-commissions" class="contribution-panel" hidden>
   <h3>Private Data Commissions</h3>
   <p data-commission-terms></p>

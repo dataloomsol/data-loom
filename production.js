@@ -1,3 +1,4 @@
+import {initImprovementBonuses} from './improvement-bonuses.js';
 import {initDataRoyalties} from './data-royalties.js';
 import {initDataCommissions} from './data-commissions.js';
 import {initQuantumInference} from './quantum-inference.js';
@@ -323,9 +324,9 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     finally{button.disabled=false}
   };
   initDataRoyalties({api,identity:()=>identity});
-  initDataCommissions({api,identity:()=>identity,async paymentWallet(buyer){
+  async function paymentWallet(buyer){
     if(account?.address!==buyer)await walletChoice();
-    if(identity!==buyer||account?.address!==buyer)throw Error('Select the commission buyer wallet.');
+    if(identity!==buyer||account?.address!==buyer)throw Error('Select the buyer wallet.');
     const chosen=account, feature=wallet?.features['solana:signAndSendTransaction'];
     const versions=feature?.supportedTransactionVersions||[];
     const version=versions.includes(0)?0:versions.includes(1)?1:null;
@@ -337,7 +338,9 @@ export function initProduction({getReviewedDrafts,toast,show}) {
       if(!result?.signature)throw Error('Check wallet history for the submitted signature.');
       return bs58.encode(result.signature);
     }};
-  }});
+  }
+  initDataCommissions({api,identity:()=>identity,paymentWallet});
+  initImprovementBonuses({api,identity:()=>identity,paymentWallet});
   initQuantumInference({api,identity:()=>identity});
   initPrivateCircuitTracing({api,requireIdentity,identity:()=>identity});
   initPrivateDataRouter({api,identity:()=>identity,requireIdentity,money,openCheckout:next=>{

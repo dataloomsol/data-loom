@@ -1,3 +1,4 @@
+import {installImprovementBonuses} from './improvement-bonuses.mjs';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {normalizeAnswer,parseBenchmark} from './blind-trials.mjs';
@@ -96,7 +97,7 @@ export function measureAblation(cases,sources) {
   });
 }
 
-export async function installDataAblation(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient}) {
+export async function installDataAblation(app,{db,storage,authenticated,env,payments=false,approvedHost=env.CONFIDENTIAL_READY==='true',attestationClient,bonusPayment}) {
   const enabled = Boolean(attestationClient && env.CONFIDENTIAL_RUNTIME === 'phala' &&
     approvedHost);
   app.get(base+'/status',(_req,res) => res.json({enabled,minCases,maxTrainingRows,maxSources:5}));
@@ -106,6 +107,7 @@ export async function installDataAblation(app,{db,storage,authenticated,env,appr
     'CREATE TABLE IF NOT EXISTS ablation_results (benchmark_fingerprint TEXT PRIMARY KEY, study TEXT UNIQUE NOT NULL, document TEXT NOT NULL)'
   ]) await db.query(sql);
 
+  await installImprovementBonuses(app,{db,env,enabled,payments,authenticated,...bonusPayment});
   if (!attestationClient) return;
   const ready = (_req,res,next) => {
     res.set('Cache-Control','no-store');
@@ -151,6 +153,8 @@ export async function installDataAblation(app,{db,storage,authenticated,env,appr
     const id = uuid.parse(req.params.id);
     const study = await findStudy(id);
     if (!study || study.buyer !== req.wallet) return res.status(404).json({error:'Study unavailable.'});
+    const bonus = await db.one('SELECT accepted,agreement FROM improvement_bonuses WHERE study=?',[id]);
+    if (bonus && !bonus.accepted) return res.status(409).json({error:'The contributor must accept the bonus terms before evaluation.'});
     const previous = await saved(id);
     if (previous) return res.json(JSON.parse(previous.document));
 
@@ -158,6 +162,13 @@ export async function installDataAblation(app,{db,storage,authenticated,env,appr
     const granted = new Map((await approvals(id)).map(dataset => [dataset.id,dataset]));
     const inputs = [benchmark,...sources].map(dataset => granted.get(dataset));
     if (inputs.some(dataset => !dataset)) return res.status(409).json({error:'Every dataset owner must approve this study.'});
+    if (bonus) {
+      const agreement=JSON.parse(bonus.agreement);
+      if (inputs[0].commitment!==agreement.benchmarkCommitment || inputs[1].commitment!==agreement.baselineCommitment ||
+          inputs[2].commitment!==agreement.candidateCommitment) {
+        return res.status(409).json({error:'The approved inputs do not match the fixed bonus agreement.'});
+      }
+    }
     const budgetKey = inputs[0].fingerprint || inputs[0].commitment;
     if (await db.one('SELECT study FROM ablation_results WHERE benchmark_fingerprint=?',[budgetKey])) {
       return res.status(409).json({error:'This benchmark already released a study report.'});

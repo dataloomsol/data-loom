@@ -37,3 +37,8 @@ dialog:has([data-save]){width:min(92vw,32rem);padding:1.5rem;color:#171a16;backg
 #data-royalties form label:not(.consent) { display:grid; gap:6px; }
 #data-royalties form textarea { min-height:5em; }
 #data-royalties .account-record { overflow-wrap:anywhere; }
+
+
+#improvement-bonuses form { display:grid; gap:12px; margin:16px 0; }
+#improvement-bonuses form label:not(.consent) { display:grid; gap:6px; }
+#improvement-bonuses .account-record { overflow-wrap:anywhere; }
