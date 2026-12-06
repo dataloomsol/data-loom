@@ -1,3 +1,4 @@
+import {installDataSwaps} from './data-swaps.mjs';
 import {installDataRoyalties} from './data-royalties.mjs';
 import {installDataCommissions} from './data-commissions.mjs';
 import {installQuantumInference} from './quantum-inference.mjs';
@@ -52,6 +53,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  await installComputeCapsules(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,hostAppId});
  installPrivateValidation(app,{db,storage,authenticated,env,approvedHost,attestationClient});
  await installDataCoverage(app,{db,storage,authenticated,env,approvedHost,attestationClient});
+ await installDataSwaps(app,{db,storage,authenticated,env,approvedHost,attestationClient});
  await installDataAblation(app,{db,storage,authenticated,env,approvedHost,attestationClient,payments});
  installDatasetDiff(app,{db,storage,authenticated});
  await installDataEscrow(app,{db,storage,authenticated,env});

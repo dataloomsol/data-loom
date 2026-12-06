@@ -1,3 +1,4 @@
+import {initDataSwaps} from './data-swaps.js';
 import {initImprovementBonuses} from './improvement-bonuses.js';
 import {initDataRoyalties} from './data-royalties.js';
 import {initDataCommissions} from './data-commissions.js';
@@ -323,6 +324,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   };
+  initDataSwaps({api,identity:()=>identity});
   initDataRoyalties({api,identity:()=>identity});
   async function paymentWallet(buyer){
     if(account?.address!==buyer)await walletChoice();

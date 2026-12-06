@@ -146,6 +146,24 @@
   <p role="status"></p>
   <div data-agreements></div>
 </section>
+<section id="private-data-swaps" class="contribution-panel" hidden>
+  <h3>Private Data Swaps</h3>
+  <p>Check what each version adds before approving an exchange. <a href="/tools/private-data-swaps.md">How swaps work ↗</a></p>
+  <p data-terms></p>
+  <form>
+    <label>Partner wallet<input name="partner" required></label>
+    <label>Your private draft<select name="dataset" required></select></label>
+    <label>Shared record ID field<input name="identifier" maxlength="100" required></label>
+    <label>Minimum new IDs for you<input name="minForRequester" type="number" min="5" max="10000" required></label>
+    <label>Minimum new IDs for your partner<input name="minForPartner" type="number" min="5" max="10000" required></label>
+    <label>Access period in days<input name="days" type="number" min="1" max="30" value="7" required></label>
+    <label class="consent"><input type="checkbox" required> I authorize this comparison under the swap terms.</label>
+    <button class="primary" type="submit">Invite contributor ↗</button>
+  </form>
+  <button type="button" class="secondary" data-refresh>Refresh swaps</button>
+  <p role="status"></p>
+  <div data-swaps></div>
+</section>
 <section id="improvement-bonuses" class="contribution-panel" hidden>
   <h3>Model Improvement Bonuses</h3>
   <p>Agree on a bonus before testing a contributor’s data against your private holdout. <a href="/tools/model-improvement-bonuses.md">How bonuses work ↗</a></p>

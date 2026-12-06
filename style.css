@@ -42,3 +42,7 @@ dialog:has([data-save]){width:min(92vw,32rem);padding:1.5rem;color:#171a16;backg
 #improvement-bonuses form { display:grid; gap:12px; margin:16px 0; }
 #improvement-bonuses form label:not(.consent) { display:grid; gap:6px; }
 #improvement-bonuses .account-record { overflow-wrap:anywhere; }
+
+#private-data-swaps form { display:grid; gap:12px; margin:16px 0; }
+#private-data-swaps form label:not(.consent) { display:grid; gap:6px; }
+#private-data-swaps .account-record { overflow-wrap:anywhere; }
