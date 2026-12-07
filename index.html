@@ -146,6 +146,32 @@
   <p role="status"></p>
   <div data-agreements></div>
 </section>
+<section id="data-missions" class="contribution-panel" hidden>
+  <h3>Agent Data Missions</h3>
+  <p>Set a goal and budget. An agent can check opted-in listings and return verified recommendations for you to review. <a href="/tools/agent-data-missions.md">How missions work ↗</a></p>
+  <form data-create>
+    <label>Your private baseline version<select name="baseline" required></select></label>
+    <label>Shared record ID field<input name="idField" maxlength="100" required></label>
+    <label>Category field<input name="categoryField" maxlength="100" required></label>
+    <label>Category to find<input name="category" maxlength="100" required></label>
+    <label>Minimum new IDs<input name="minimum" type="number" min="5" max="10000" required></label>
+    <label>Budget in USDC<input name="budget" type="number" min="0.01" max="1000" step="0.01" required></label>
+    <label class="consent"><input type="checkbox" required> I authorize confidential comparison with opted-in listings.</label>
+    <button class="primary" type="submit">Create mission ↗</button>
+  </form>
+  <details><summary>Allow missions to check a listing</summary>
+    <form data-opt-in>
+      <label>Your published listing<select name="dataset" required></select></label>
+      <label>Shared record ID field<input name="idField" maxlength="100" required></label>
+      <label>Category field<input name="categoryField" maxlength="100" required></label>
+      <label class="consent"><input type="checkbox" required> Allow threshold checks on these fields for this version.</label>
+      <button type="submit" class="secondary">Enable checks</button>
+    </form>
+  </details>
+  <button type="button" class="secondary" data-refresh>Refresh missions</button>
+  <p role="status"></p><pre data-key></pre>
+  <div data-results></div>
+</section>
 <section id="private-data-swaps" class="contribution-panel" hidden>
   <h3>Private Data Swaps</h3>
   <p>Check what each version adds before approving an exchange. <a href="/tools/private-data-swaps.md">How swaps work ↗</a></p>
