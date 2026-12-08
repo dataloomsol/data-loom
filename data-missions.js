@@ -26,6 +26,7 @@ export function initDataMissions({api,identity,reviewPurchase}) {
     const [{missions,policies},datasets]=await Promise.all([api(base),api('/api/my/datasets')]);
     if(current!==generation)return;
     panel.hidden=false;
+    optIn.elements.allowGapOrders.closest('label').hidden=!status.gapOrders;
     select(create.elements.baseline,datasets.filter(row=>row.state==='draft'));
     select(optIn.elements.dataset,datasets.filter(row=>row.state==='published'));
     results.replaceChildren();
@@ -54,7 +55,38 @@ export function initDataMissions({api,identity,reviewPurchase}) {
       add(card,'h4',mission.spec.category+' · at least '+mission.spec.minimum+' new IDs');
       add(card,'p','Budget '+(mission.spec.budget/1e6).toFixed(2)+' USDC · '+(mission.revoked?'Revoked':active?'Active':'Expired'));
       if(mission.report){
-        if(!mission.report.shortlist.length)add(card,'p','No verified recommendations.');
+        if(status.gapOrders&&active){
+          for(const item of mission.report.gaps??[]){
+            const remaining=mission.spec.budget-Number(item.price);
+            const row=add(card,'details');
+            add(row,'summary',item.title+' · commission '+item.missing+' missing records');
+            add(row,'p','Listing price '+(Number(item.price)/1e6).toFixed(2)+' USDC. Up to '+
+              (remaining/1e6).toFixed(2)+' USDC remains for collection. License the listing separately.');
+            const form=add(row,'form');
+            function input(label,name,type){
+              const entry=add(add(form,'label',label),'input');
+              entry.name=name; entry.type=type; entry.required=true;
+              return entry;
+            }
+            input('Contributor wallet','contributor','text').maxLength=44;
+            const brief=input('Collection instructions','brief','text');
+            brief.minLength=10; brief.maxLength=2000;
+            const price=input('Commission price in USDC','price','number');
+            price.min='0.01';price.max=(remaining/1e6).toFixed(6);price.step='0.000001';
+            add(add(form,'label','I authorize private comparison against both versions.'),'input').type='checkbox';
+            form.querySelector('[type=checkbox]').required=true;
+            const button=add(form,'button','Send gap order');
+            button.type='submit';button.className='primary';
+            submit(form,async(data,generationAtSubmit)=>{
+              await api('/api/data-commissions/gap-orders',{...data,mission:mission.id,source:item.id,
+                price:Math.round(Number(data.price)*1e6),consent:true});
+              if(generationAtSubmit===generation){
+                feedback.textContent='Gap order sent. Track it under Private Data Commissions.';
+              }
+            });
+          }
+        }
+        if(!mission.report.shortlist.length&&!mission.report.gaps?.length)add(card,'p','No verified recommendations.');
         add(card,'a','View attested report ↗').href=path+'/receipt';
         for(const item of mission.report.shortlist){
           const row=add(card,'p',item.title+' · '+(Number(item.price)/1e6).toFixed(2)+' USDC');
@@ -92,8 +124,8 @@ export function initDataMissions({api,identity,reviewPurchase}) {
     feedback.textContent='Mission created. Run it here or copy the key for your agent.';
     key.textContent='Copy this key now. It is shown once.\nPOST '+mission.endpoint+'\nAuthorization: Bearer '+mission.key;
   });
-  submit(optIn,async({dataset,idField,categoryField},current)=>{
-    await api(base+'/policies/'+dataset,{idField,categoryField,consent:true});
+  submit(optIn,async({dataset,idField,categoryField,allowGapOrders},current)=>{
+    await api(base+'/policies/'+dataset,{idField,categoryField,allowGapOrders:allowGapOrders==='on',consent:true});
     if(current===generation)feedback.textContent='Listing opted in to private mission checks.';
   });
 }

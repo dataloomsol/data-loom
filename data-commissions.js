@@ -47,7 +47,8 @@ export function initDataCommissions({api, identity, paymentWallet}) {
       const buyer = item.buyer === wallet;
       const card = element(list, 'article');
       card.className = 'account-record';
-      element(card, 'h4', item.brief);
+      element(card, 'h4', item.kind==='gap-order' ? 'Gap order · '+item.brief : item.brief);
+      if(item.state==='gap-rejected')element(card,'p','Delivery did not meet the gap requirements.');
       element(card, 'p', (buyer ? 'Buyer' : 'Contributor') + ' · ' + item.state + ' · ' + (item.price / 1e6).toFixed(2) + ' USDC');
       element(card, 'p', 'Required coverage: ' + item.quotas.map(q => q.category + ' ≥ ' + q.minimum).join(', '));
       element(card, 'p', 'Record ID field: ' + item.recordIdField + ' · Category field: ' + item.categoryField);

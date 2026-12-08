@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -21,12 +22,18 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   const buyer = bs58.encode(nacl.sign.keyPair().publicKey);
   const contributor = bs58.encode(nacl.sign.keyPair().publicKey);
   const outsider = bs58.encode(nacl.sign.keyPair().publicKey);
+  const mission=randomUUID(), successfulMission=randomUUID(), source=randomUUID();
+  const gap={goal:{idField:'id',categoryField:'label',category:'cracked'},entry:{id:source,missing:2}};
   let finalized = false;
   let quotes = 0;
   await installDataCommissions(app, {
     db, storage, approvedHost: true, payments: true,
     env: {ENABLE_DATA_COMMISSIONS: 'true', CONFIDENTIAL_RUNTIME: 'phala'},
     attestationClient: {getQuote: async data => ({quote: data.toString('hex')})},
+    missions:{
+      prepareGap:async (_db, input)=>input.buyer===buyer && [mission,successfulMission].includes(input.mission) && input.source===source ? gap : null,
+      gapExclusions:async()=>new Set(['baseline-record','source-record'])
+    },
     collateralForQuote: async () => ({}),
     authenticated(req, res, next) {req.wallet = req.get('x-wallet'); req.sessionHash = req.wallet; next();},
     async build() {quotes++; return {message: 'bound-transaction', simulation: true};},
@@ -52,10 +59,11 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   const path = base + '/' + id;
   assert.equal((await call(outsider, path + '/claim', {consent: true})).status, 409);
   assert.equal((await call(contributor, path + '/claim', {consent: true})).status, 200);
-  const submit = records => submitSealed(async (url, body) => {
+  const submit = (records, commission=id) => submitSealed(async (url, body) => {
     assert.equal(Object.hasOwn(body, 'records'), false);
-    return (await call(contributor, url, body)).json();
-  }, contributor, expectedPins, {id, records, consent: true}, {
+    const response=await call(contributor,url,body);
+    return response.json();
+  }, contributor, expectedPins, {id:commission, records, consent: true}, {
     base: base + '/delivery', purpose: 'dataloom-commission-delivery-xwing-v1',
     verifyQuote: bytes => ({
       status: 'UpToDate', advisory_ids: [],
@@ -78,4 +86,22 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   assert.equal((await call(buyer, path + '/confirm', {signature})).status, 200);
   assert.equal((await call(outsider, path + '/download')).status, 404);
   assert.deepEqual((await (await call(buyer, path + '/download')).json()).records, valid);
+  const order={contributor,brief:'Collect the missing records.',price:100000,consent:true,mission,source};
+  assert.equal((await call(outsider,base+'/gap-orders',order)).status,409);
+  const created=await call(buyer,base+'/gap-orders',order);
+  assert.equal(created.status,201);
+  const requested=await created.json();
+  assert.equal(requested.kind,'gap-order');
+  assert.equal(requested.quotas[0].minimum,2);
+  assert.equal(Object.hasOwn(requested,'gap'),false);
+  assert.equal((await call(buyer,base+'/gap-orders',order)).status,409);
+  assert.equal((await call(contributor,base+'/'+mission+'/claim',{consent:true})).status,200);
+  const rejected=await submit([{id:'BASELINE-record',label:'cracked'},{id:'source-record',label:'cracked'}],mission);
+  assert.equal(rejected.error,'Delivery did not meet the gap order requirements.');
+  assert.ok((await submit(valid,mission)).error);
+  assert.equal((await call(buyer,base+'/'+mission+'/checkout',{accept:true,version:0})).status,409);
+  assert.equal((await call(buyer,base+'/gap-orders',{...order,mission:successfulMission})).status,201);
+  assert.equal((await call(contributor,base+'/'+successfulMission+'/claim',{consent:true})).status,200);
+  assert.equal((await submit(valid,successfulMission)).report.passed,true);
+  assert.equal((await call(buyer,base+'/'+successfulMission+'/download')).status,404);
 });

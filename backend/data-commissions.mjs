@@ -20,6 +20,8 @@ const request = z.strictObject({
 }).refine(value => value.recordIdField !== value.categoryField &&
   new Set(value.quotas.map(quota => normalize(quota.category))).size === value.quotas.length &&
   value.quotas.reduce((sum, quota) => sum + quota.minimum, 0) <= 10000);
+const gapRequest = z.strictObject({mission: uuid, source: uuid, contributor: z.string().refine(validWallet),
+  brief: z.string().trim().min(10).max(2000), price: z.number().int().min(10000).max(1000000000), consent: z.literal(true)});
 const delivery = z.strictObject({id: uuid, records: z.array(z.record(z.string(), z.json())).min(1).max(10000), consent: z.literal(true)});
 const normalize = value => value.normalize('NFC').trim().toLowerCase();
 
@@ -49,7 +51,7 @@ export function assessCommission(records, {recordIdField, categoryField, quotas}
 
 export async function installDataCommissions(app, {
   db, storage, env, approvedHost, payments, authenticated, attestationClient,
-  build = buildPayment, verify = verifyPayment, collateralForQuote
+  build = buildPayment, verify = verifyPayment, collateralForQuote, missions
 }) {
   const enabled = env.ENABLE_DATA_COMMISSIONS === 'true' && approvedHost && Boolean(attestationClient) && env.CONFIDENTIAL_RUNTIME === 'phala';
   app.get(base + '/status', (_req, res) => res.json({enabled, payments: enabled && payments, terms}));
@@ -61,12 +63,15 @@ export async function installDataCommissions(app, {
   )`);
   const get = req => db.one('SELECT * FROM data_commissions WHERE id=? AND (buyer=? OR contributor=?)',
     [uuid.parse(req.params.id), req.wallet, req.wallet]);
-  const describe = row => ({
-    id: row.id, buyer: row.buyer, contributor: row.contributor, state: row.state,
-    ...JSON.parse(row.spec), report: row.report && JSON.parse(row.report),
-    payment: row.quote && {summary: JSON.parse(row.quote).summary, lastValidBlockHeight: JSON.parse(row.quote).lastValidBlockHeight},
-    signature: row.signature, commitment: row.commitment, terms
-  });
+  const describe = row => {
+    const {gap,...spec}=JSON.parse(row.spec);
+    return {
+      id: row.id, buyer: row.buyer, contributor: row.contributor, state: row.state,
+      ...spec, ...(gap&&{kind:'gap-order'}), report: row.report && JSON.parse(row.report),
+      payment: row.quote && {summary: JSON.parse(row.quote).summary, lastValidBlockHeight: JSON.parse(row.quote).lastValidBlockHeight},
+      signature: row.signature, commitment: row.commitment, terms
+    };
+  };
   const sendQuote = (value, version, res) => {
     const quote = JSON.parse(value);
     if (quote.version !== version) return res.status(409).json({error: 'Use a wallet that supports the original checkout transaction version.'});
@@ -86,6 +91,21 @@ export async function installDataCommissions(app, {
       VALUES(?,?,?,?,'requested',?) RETURNING *`, [id, req.wallet, contributor, JSON.stringify(spec), Date.now()]);
     res.status(201).json(describe(row));
   });
+  app.post(base + '/gap-orders', authenticated, async (req, res) => {
+    const {mission,source,contributor,brief,price}=gapRequest.parse(req.body);
+    if(contributor===req.wallet)return res.status(400).json({error:'Choose a different contributor wallet.'});
+    const row=await db.transaction(async tx=>{
+      const gap=await missions?.prepareGap(tx,{mission,buyer:req.wallet,source,price});
+      if(!gap)return null;
+      const spec={brief,price,gap,recordIdField:gap.goal.idField,categoryField:gap.goal.categoryField,
+        quotas:[{category:gap.goal.category,minimum:gap.entry.missing}]};
+      return tx.one(`INSERT INTO data_commissions(id,buyer,contributor,spec,state,created)
+        VALUES(?,?,?,?,'requested',?) ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [mission,req.wallet,contributor,JSON.stringify(spec),Date.now()]);
+    });
+    return row ? res.status(201).json(describe(row)) :
+      res.status(409).json({error:'This mission cannot fund that gap order, or already has one.'});
+  });
   app.post(base + '/:id/claim', authenticated, async (req, res) => {
     z.strictObject({consent: z.literal(true)}).parse(req.body);
     const row = await db.one("UPDATE data_commissions SET state='collecting' WHERE id=? AND contributor=? AND state='requested' RETURNING *",
@@ -97,18 +117,28 @@ export async function installDataCommissions(app, {
       const {id, records} = delivery.parse(body);
       const row = await db.one('SELECT * FROM data_commissions WHERE id=? AND contributor=?', [id, req.wallet]);
       if (!row || row.contributor !== req.wallet || row.state !== 'collecting') return conflict(res);
-      const report = assessCommission(records, JSON.parse(row.spec));
-      if (!report.passed) return res.json({report});
+      const spec=JSON.parse(row.spec);
+      const report=assessCommission(records,spec);
+      if(spec.gap){
+        const excluded=await missions.gapExclusions(spec.gap,row.buyer).catch(()=>null);
+        if(!excluded)return res.status(409).json({error:'One of the approved dataset versions is unavailable.'});
+        const passed=report.passed && records.length===spec.gap.entry.missing &&
+          records.every(item=>!excluded.has(normalize(item[spec.recordIdField])));
+        if(!passed){
+          const rejected=await db.one("UPDATE data_commissions SET state='gap-rejected' WHERE id=? AND state='collecting' RETURNING id",[row.id]);
+          return rejected ? res.status(422).json({error:'Delivery did not meet the gap order requirements.'}) : conflict(res);
+        }
+      }else if(!report.passed)return res.json({report});
       const object = randomUUID();
       const salt = randomBytes(32).toString('hex');
       const commitment = hash(JSON.stringify([row.id, salt, records]));
-      await storage.put(object, {records, salt});
       let saved;
       try {
+        await storage.put(object, {records, salt});
         saved = await db.one("UPDATE data_commissions SET state='qualified',delivery=?,commitment=?,report=? WHERE id=? AND state='collecting' RETURNING *",
           [object, commitment, JSON.stringify(report), row.id]);
       } finally {
-        if (!saved) await storage.remove(object).catch(() => {});
+        if(!saved)await Promise.resolve().then(()=>storage.remove(object)).catch(()=>{});
       }
       return saved ? res.json(describe(saved)) : conflict(res);
     }
@@ -119,8 +149,10 @@ export async function installDataCommissions(app, {
     if (!row || row.buyer !== req.wallet || !['qualified', 'checkout'].includes(row.state)) return conflict(res);
     if (!payments) return res.status(503).json({error: 'Commission payments are unavailable.'});
     if (row.quote) return sendQuote(row.quote, version, res);
+    const {gap,price}=JSON.parse(row.spec);
+    if(gap&&!await missions.gapExclusions(gap,row.buyer).catch(()=>null))return conflict(res);
     const quote = {...await build({buyer: row.buyer, seller: row.contributor, platform: env.PLATFORM_WALLET,
-      price: JSON.parse(row.spec).price, id: row.id, commitment: row.commitment, license: terms, version, rpcUrl: env.SOLANA_RPC_URL}), version};
+      price, id: row.id, commitment: row.commitment, license: terms, version, rpcUrl: env.SOLANA_RPC_URL}), version};
     const issued = await db.one("UPDATE data_commissions SET state='checkout',quote=? WHERE id=? AND state='qualified' RETURNING quote",
       [JSON.stringify(quote), row.id]);
     const current = issued || await get(req);

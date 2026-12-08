@@ -26,12 +26,13 @@ test('a scoped mission shortlists only eligible versions and keeps private rows 
   }
   const baseline=await seed('buyer','Baseline','draft',0,0);
   const match=await seed('seller','Affordable','published',10000,5);
+  const partial=await seed('seller','Partial', 'published',12000,3);
   const expensive=await seed('seller','Expensive','published',30000,6);
   await seed('seller','No seller opt-in','published',10000,7);
   const app=express();
   app.use(express.json());
   const missions=await installDataMissions(app,{
-    db,storage:{get:async id=>objects.get(id)},approvedHost:true,env:{CONFIDENTIAL_RUNTIME:'phala'},payments:true,
+    db,storage:{get:async id=>objects.get(id)},approvedHost:true,env:{CONFIDENTIAL_RUNTIME:'phala',ENABLE_DATA_COMMISSIONS:'true'},payments:true,
     authenticated(req,res,next){req.wallet=req.get('x-wallet');return req.wallet?next():res.sendStatus(401);},
     attestationClient:{getQuote:async bytes=>{assert.equal(bytes.length,64);return {quote:bytes.toString('hex')};}}
   });
@@ -43,13 +44,13 @@ test('a scoped mission shortlists only eligible versions and keeps private rows 
     ...(body&&{body:JSON.stringify(body)})
   });
   const base='/api/data-missions';
-  for(const item of [match,expensive]){
+  for(const item of [match,partial,expensive]){
     const optIn=await call(base+'/policies/'+item.id,{wallet:'seller',method:'POST',
-      body:{idField:'key',categoryField:'kind',consent:true}});
+      body:{idField:'key',categoryField:'kind',allowGapOrders:item===partial,consent:true}});
     assert.equal(optIn.status,200);
   }
   const created=await call(base,{wallet:'buyer',method:'POST',
-    body:{baseline:baseline.id,idField:'key',categoryField:'kind',category:'defect',minimum:5,budget:20000,consent:true}});
+    body:{baseline:baseline.id,idField:'key',categoryField:'kind',category:'defect',minimum:5,budget:25000,consent:true}});
   assert.equal(created.status,201);
   const {id,key,endpoint}=await created.json();
   assert.equal((await call(endpoint,{key:'0'.repeat(64),method:'POST'})).status,401);
@@ -57,6 +58,13 @@ test('a scoped mission shortlists only eligible versions and keeps private rows 
   assert.equal(run.status,200);
   const {report}=await run.json();
   assert.deepEqual(report.shortlist.map(item=>item.id),[match.id]);
+  assert.deepEqual(report.gaps.map(item=>[item.id,item.missing]),[[partial.id,2]]);
+  assert.equal(await missions.prepareGap(db,{mission:id,buyer:'buyer',source:partial.id,price:14000}),null);
+  const gap=await missions.prepareGap(db,{mission:id,buyer:'buyer',source:partial.id,price:13000});
+  assert.equal(gap.entry.missing,2);
+  assert.deepEqual(await missions.gapExclusions(gap,'buyer'),new Set(['shared','secret-row-0','secret-row-1','secret-row-2']));
+  await call(base+'/policies/'+partial.id,{wallet:'seller',method:'DELETE'});
+  assert.equal(await missions.gapExclusions(gap,'buyer'),null);
   const receipt=await call(base+'/'+id+'/receipt',{wallet:'buyer'});
   assert.equal(receipt.status,200);
   assert.doesNotMatch(await receipt.text(),/secret-row/);

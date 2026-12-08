@@ -13,22 +13,25 @@ const field=z.string().trim().min(1).max(100);
 const schema=z.strictObject({baseline:uuid,idField:field,categoryField:field,category:field,
   minimum:z.number().int().min(5).max(10000),budget:z.number().int().min(10000).max(1000000000),
   consent:z.literal(true)}).refine(value=>value.idField!==value.categoryField);
-const policy=z.strictObject({idField:field,categoryField:field,consent:z.literal(true)})
+const policy=z.strictObject({idField:field,categoryField:field,allowGapOrders:z.boolean().default(false),consent:z.literal(true)})
   .refine(value=>value.idField!==value.categoryField);
 const records=z.array(z.record(z.string(),z.json())).min(1).max(10000);
 const normal=value=>value.normalize('NFC').trim().toLowerCase();
-const candidates=`SELECT d.id,d.title,d.owner,d.commitment,d.price,d.fingerprint,p.revision FROM datasets d
+const candidates=`SELECT d.id,d.title,d.owner,d.commitment,d.price,d.fingerprint,p.revision,g.revision AS gap_revision FROM datasets d
  JOIN data_mission_policies p ON p.dataset=d.id AND p.commitment=d.commitment
+ LEFT JOIN data_mission_gap_consent g ON g.dataset=d.id AND g.revision=p.revision
  WHERE d.state='published' AND ${unpaused} AND d.owner<>? AND d.price<=?
  AND NOT EXISTS (SELECT 1 FROM licenses l WHERE l.dataset=d.id AND l.buyer=?)
  AND p.id_field=? AND p.category_field=?`;
 
 export async function installDataMissions(app,{db,storage,authenticated,env,approvedHost,attestationClient,payments}) {
   const enabled=Boolean(approvedHost && attestationClient && env.CONFIDENTIAL_RUNTIME==='phala');
-  app.get(base+'/status',(_req,res)=>res.json({enabled,payments:enabled&&payments,maxCandidates}));
+  const gapOrders=enabled&&env.ENABLE_DATA_COMMISSIONS==='true';
+  app.get(base+'/status',(_req,res)=>res.json({enabled,payments:enabled&&payments,maxCandidates,gapOrders}));
   for (const sql of [
     `CREATE TABLE IF NOT EXISTS data_mission_policies (
       dataset TEXT PRIMARY KEY,commitment TEXT NOT NULL,id_field TEXT NOT NULL,category_field TEXT NOT NULL,revision TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS data_mission_gap_consent (dataset TEXT PRIMARY KEY, revision TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS data_missions (
       id TEXT PRIMARY KEY,buyer TEXT NOT NULL,spec TEXT NOT NULL,key_hash TEXT NOT NULL,created BIGINT NOT NULL,
       expires BIGINT NOT NULL,revoked INTEGER NOT NULL DEFAULT 0,report TEXT,order_id TEXT UNIQUE,run_id TEXT,run_until BIGINT)`,
@@ -60,11 +63,17 @@ export async function installDataMissions(app,{db,storage,authenticated,env,appr
     });
     app.post(base+'/policies/:id',authenticated,async(req,res)=>{
       const id=uuid.parse(req.params.id);
-      const {idField,categoryField}=policy.parse(req.body);
-      const saved=await db.one(`INSERT INTO data_mission_policies(dataset,commitment,id_field,category_field,revision)
-        SELECT d.id,d.commitment,?,?,? FROM datasets d WHERE d.id=? AND d.owner=? AND d.state='published' AND ${unpaused}
-        ON CONFLICT(dataset) DO UPDATE SET commitment=excluded.commitment,id_field=excluded.id_field,
-          category_field=excluded.category_field,revision=excluded.revision RETURNING dataset`,[idField,categoryField,randomUUID(),id,req.wallet]);
+      const {idField,categoryField,allowGapOrders}=policy.parse(req.body);
+      const revision=randomUUID();
+      const saved=await db.transaction(async tx=>{
+        const updated=await tx.one(`INSERT INTO data_mission_policies(dataset,commitment,id_field,category_field,revision)
+          SELECT d.id,d.commitment,?,?,? FROM datasets d WHERE d.id=? AND d.owner=? AND d.state='published' AND ${unpaused}
+          ON CONFLICT(dataset) DO UPDATE SET commitment=excluded.commitment,id_field=excluded.id_field,
+            category_field=excluded.category_field,revision=excluded.revision RETURNING dataset`,[idField,categoryField,revision,id,req.wallet]);
+        if(updated&&allowGapOrders)await tx.query(`INSERT INTO data_mission_gap_consent VALUES(?,?)
+          ON CONFLICT(dataset) DO UPDATE SET revision=excluded.revision`,[id,revision]);
+        return updated;
+      });
       return saved ? res.json({enabled:true}) : invalid(res);
     });
     app.delete(base+'/policies/:id',authenticated,async(req,res)=>{
@@ -111,21 +120,29 @@ export async function installDataMissions(app,{db,storage,authenticated,env,appr
         const listings=await eligible(db,row.buyer,spec);
         const expires=(Math.floor(Date.now()/86400000)+1)*86400000;
         await db.query('DELETE FROM data_mission_checks WHERE expires<=?',[Date.now()]);
-        const shortlisted=[];
+        const shortlisted=[], gaps=[];
         for(const item of listings){
           const scope=hash(JSON.stringify([row.buyer,item.fingerprint||item.commitment,expires]));
           const slot=await db.one('INSERT INTO data_mission_checks VALUES(?,?) ON CONFLICT DO NOTHING RETURNING scope',[scope,expires]);
           if(!slot)continue;
           try{
             const sourceRows=await load(item);
-            const {forRequester}=compareSwap(ownRows,sourceRows,spec.idField);
+            const canonical=rows=>rows.map(value=>({...value,[spec.idField]:
+              typeof value[spec.idField]==='string' ? normal(value[spec.idField]) : value[spec.idField]}));
+            const {forRequester}=gapOrders && item.gap_revision ?
+              compareSwap(canonical(ownRows),canonical(sourceRows),spec.idField) :
+              compareSwap(ownRows,sourceRows,spec.idField);
             const total=forRequester.filter(value=>Object.hasOwn(value,spec.categoryField) &&
               typeof value[spec.categoryField]==='string' && normal(value[spec.categoryField])===normal(spec.category)).length;
-            if(total>=spec.minimum)shortlisted.push({id:item.id,title:item.title,commitment:item.commitment,
-              price:String(item.price),revision:item.revision});
+            const entry={id:item.id,title:item.title,commitment:item.commitment,
+              price:String(item.price),revision:item.revision};
+            if(total>=spec.minimum)shortlisted.push(entry);
+            else if(gapOrders && item.gap_revision && total>0 && spec.budget-Number(item.price)>=10000){
+              gaps.push({...entry,missing:spec.minimum-total});
+            }
           }catch{ /* A malformed listing contributes no recommendation. */ }
         }
-        const report={format:'dataloom-agent-data-mission-v1',mission:row.id,goal:spec,shortlist:shortlisted};
+        const report={format:'dataloom-agent-data-mission-v1',mission:row.id,goal:spec,shortlist:shortlisted,...(gaps.length&&{gaps})};
         const reportData=await quoteBinding(new TextEncoder().encode(JSON.stringify(report)),report.format);
         const evidence=await attestationClient.getQuote(Buffer.from(reportData)).catch(()=>null);
         if(!evidence?.quote)return res.status(503).json({error:'Mission attestation unavailable.'});
@@ -135,7 +152,8 @@ export async function installDataMissions(app,{db,storage,authenticated,env,appr
           if((await baseline(tx,spec.baseline,row.buyer))?.commitment!==spec.baselineCommitment)return null;
           if(locked.report)return locked;
           const live=await eligible(tx,row.buyer,spec);
-          if(shortlisted.some(item=>!live.some(check=>check.id===item.id&&check.revision===item.revision&&
+          if(gaps.some(item=>!live.some(check=>check.id===item.id&&check.gap_revision===item.revision)))return null;
+          if([...shortlisted,...gaps].some(item=>!live.some(check=>check.id===item.id&&check.revision===item.revision&&
             check.commitment===item.commitment&&String(check.price)===item.price)))return null;
           return tx.one('UPDATE data_missions SET report=?,run_id=NULL,run_until=NULL WHERE id=? RETURNING *',
             [JSON.stringify({report,attestation:{reportData:hex(reportData),quote:evidence.quote}}),row.id]);
@@ -153,7 +171,36 @@ export async function installDataMissions(app,{db,storage,authenticated,env,appr
       return row?run(row,res):res.sendStatus(401);
     });
   }
+  function matchesGapSource(source, entry) {
+    return source?.gap_revision===entry.revision && source.commitment===entry.commitment &&
+      String(source.price)===entry.price;
+  }
+  async function gapVersions(client, gap, buyer) {
+    const {goal,entry}=gap;
+    const own=await baseline(client,goal.baseline,buyer);
+    const source=await client.one(`SELECT d.id,d.commitment,d.price,g.revision AS gap_revision FROM datasets d
+      JOIN data_mission_policies p ON p.dataset=d.id AND p.commitment=d.commitment
+      JOIN data_mission_gap_consent g ON g.dataset=d.id AND g.revision=p.revision
+      WHERE d.id=? AND d.state='published' AND ${unpaused}`,[entry.id]);
+    return own?.commitment===goal.baselineCommitment && matchesGapSource(source,entry) ? {own,source} : null;
+  }
   return {
+    async prepareGap(client,{mission,buyer,source,price}) {
+      const row=await client.one('SELECT * FROM data_missions WHERE id=? AND buyer=?',[mission,buyer]);
+      if(!gapOrders||!ready(row)||!row.report)return null;
+      const {report}=JSON.parse(row.report);
+      const entry=report.gaps?.find(item=>item.id===source);
+      if(!entry||price+Number(entry.price)>report.goal.budget)return null;
+      const gap={goal:report.goal,entry};
+      return await gapVersions(client,gap,buyer) ? gap : null;
+    },
+    async gapExclusions(gap,buyer) {
+      const versions=await gapVersions(db,gap,buyer);
+      if(!versions)return null;
+      const rows=await Promise.all([load(versions.own),load(versions.source)]);
+      const key=gap.goal.idField;
+      return new Set(rows.flat().map(row=>normal(row[key])));
+    },
     async eligible(client,{mission,buyer,dataset}) {
       const row=await client.one('SELECT * FROM data_missions WHERE id=? AND buyer=?',[mission,buyer]);
       if(!ready(row)||!row.report||row.order_id)return false;
