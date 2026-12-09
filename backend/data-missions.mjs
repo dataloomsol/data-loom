@@ -1,3 +1,4 @@
+import {installDataDemand} from './data-demand.mjs';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {unpaused} from './consent-ledger.mjs';
@@ -38,6 +39,8 @@ export async function installDataMissions(app,{db,storage,authenticated,env,appr
     `CREATE TABLE IF NOT EXISTS data_mission_checks (
       scope TEXT PRIMARY KEY, expires BIGINT NOT NULL)`
   ]) await db.query(sql);
+
+  await installDataDemand(app,{db,authenticated,enabled});
 
   const invalid=res=>res.status(409).json({error:'The mission, source permission, or listing changed.'});
   const eligible=(client,buyer,spec)=>client.query(candidates+' ORDER BY d.price,d.id LIMIT '+maxCandidates,

@@ -6,6 +6,7 @@ export function initDataMissions({api,identity,reviewPurchase}) {
   const results=panel.querySelector('[data-results]');
   const feedback=panel.querySelector('[role=status]');
   const key=panel.querySelector('[data-key]');
+  const board=panel.querySelector('[data-demand-board]');
   let generation=0;
   function add(parent,tag,text='') {
     const item=document.createElement(tag);
@@ -23,13 +24,35 @@ export function initDataMissions({api,identity,reviewPurchase}) {
     if(!identity())return;
     const status=await api(base+'/status');
     if(current!==generation||!status.enabled)return;
-    const [{missions,policies},datasets]=await Promise.all([api(base),api('/api/my/datasets')]);
+    const [{missions,policies},datasets,demand]=await Promise.all([api(base),api('/api/my/datasets'),
+      api('/api/data-demand').catch(()=>null)]);
+    const signal=demand?.enabled?await api('/api/data-demand/signal').catch(()=>null):null;
     if(current!==generation)return;
     panel.hidden=false;
     optIn.elements.allowGapOrders.closest('label').hidden=!status.gapOrders;
     select(create.elements.baseline,datasets.filter(row=>row.state==='draft'));
     select(optIn.elements.dataset,datasets.filter(row=>row.state==='published'));
     results.replaceChildren();
+    board.hidden=!demand?.enabled;
+    if(demand?.enabled){
+      const format=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeZone:'UTC'});
+      board.querySelector('[data-demand-period]').textContent='Week of '+format.format(demand.period)+' UTC. Categories appear after at least '+demand.minimumWallets+' wallets opt in.';
+      const items=board.querySelector('[data-demand-results]');
+      items.replaceChildren();
+      if(demand.demand.length)for(const category of demand.demand)add(items,'li',category.label);
+      else add(items,'li','No categories met the publication threshold last week.');
+      const label=demand.categories.find(item=>item.id===signal?.category)?.label;
+      board.querySelector('[data-demand-mine]').textContent=label?'Your pending signal: '+label:'';
+      const withdraw=board.querySelector('[data-demand-withdraw]');
+      withdraw.hidden=!label;
+      withdraw.onclick=async()=>{
+        withdraw.disabled=true;
+        try{await api('/api/data-demand/signal',undefined,'DELETE');if(current===generation)await refresh();}
+        catch(error){if(current===generation)feedback.textContent=error.message;}
+        finally{withdraw.disabled=false;}
+      };
+    }
+
     const action=(parent,title,run)=>{
       const button=add(parent,'button',title);
       button.type='button';
@@ -86,6 +109,21 @@ export function initDataMissions({api,identity,reviewPurchase}) {
             });
           }
         }
+        if(active&&signal&&!signal.category&&!mission.order&&!mission.report.shortlist.length){
+          const form=add(card,'form');
+          const label=add(form,'label','Demand category');
+          const category=add(label,'select');
+          category.name='category';category.required=true;
+          category.append(new Option('Choose a broad category',''),...demand.categories.map(item=>new Option(item.label,item.id)));
+          const consent=add(add(form,'label','Include this category in anonymous weekly demand signals.'),'input');
+          consent.type='checkbox';consent.required=true;
+          const button=add(form,'button','Share demand signal');
+          button.className='secondary';
+          submit(form,async(data,generationAtSubmit)=>{
+            await api('/api/data-demand/signal',{mission:mission.id,category:data.category,consent:true});
+            if(generationAtSubmit===generation)feedback.textContent='Demand signal queued for the weekly board.';
+          });
+        }
         if(!mission.report.shortlist.length&&!mission.report.gaps?.length)add(card,'p','No verified recommendations.');
         add(card,'a','View attested report ↗').href=path+'/receipt';
         for(const item of mission.report.shortlist){
@@ -103,6 +141,8 @@ export function initDataMissions({api,identity,reviewPurchase}) {
     const current=++generation;
     panel.hidden=true;
     feedback.textContent=key.textContent='';
+    board.hidden=true;
+    board.querySelector('[data-demand-mine]').textContent='';
     create.reset();optIn.reset();results.replaceChildren();
     void refresh().catch(error=>{if(current===generation)feedback.textContent=error.message;});
   });
