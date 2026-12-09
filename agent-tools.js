@@ -1,3 +1,4 @@
+import {initAgentPassports} from './agent-passports.js';
 import {initSealedRules} from './sealed-rules.js';
 import {initWhatIfInference} from './what-if-inference.js';
 import {initInferenceWorkflows} from './inference-workflows.js';
@@ -50,10 +51,12 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  const appeals=initDecisionAppeals({panel,api,requireIdentity,identity});
  const rooms=initAgentRooms({panel,api,requireIdentity,identity,escape,money});
  const requests=initDataRequests({panel,api,requireIdentity,identity,escape,money});
+ const passports=initAgentPassports({api,identity});
  async function refresh(viewer){
   await requests.refresh(viewer);
   const [state,datasets]=await Promise.all([api('/api/my/agent-tools'),api('/api/my/datasets')]);
   if(identity()!==viewer)return;
+  void passports.refresh(viewer,state).catch(error=>{if(identity()===viewer)document.querySelector("#agent-passports [role=status]").textContent=error.message;});
   await rooms.refresh(viewer,state);
   if(identity()!==viewer)return;
   datasetDiff.setDatasets(datasets);
@@ -152,7 +155,7 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  });
  document.addEventListener('loom-identity-change',()=>{
   key.value='';keyBox.hidden=true;result.textContent='';account.hidden=true;feedback.textContent='';
-  batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();whatIfInference.clear();sealedRules.clear();inferenceWorkflows.clear();cleanRoom.clear();twoKey.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
+  passports.clear();batches.clear();requests.clear();rooms.clear();packs.clear();escrow.clear();builder.clear();datasetDiff.clear();appeals.clear();byom.clear();validation.clear();coverage.clear();ablation.clear();delivery.clear();whatIfInference.clear();sealedRules.clear();inferenceWorkflows.clear();cleanRoom.clear();twoKey.clear();subscriptions.clear();auctions.clear();exclusivity.clear();
   for(const id of ['agent-tool-list','agent-grant-list','agent-calls'])el(id).replaceChildren();
  });
 }

@@ -1,3 +1,4 @@
+import {installAgentPassports} from './agent-passports.mjs';
 import {installDecisionAppeals} from "./decision-appeals.mjs";
 import {installEvidencePacks} from './evidence-packs.mjs';
 import {installAgentRooms} from './agent-rooms.mjs';
@@ -80,6 +81,7 @@ export async function installAgentTools(app,{db,storage,env,authenticated,build=
  };
  await installEvidencePacks(app,{db,storage,bearer,authenticated,sourceAvailable,grantSelect});
  await installDecisionAppeals(app,{db,storage,authenticated,sourceAvailable,grantSelect});
+ await installAgentPassports(app,{db,authenticated,grantSelect,sourceAvailable,enabled});
  await installAgentMemory(app,{db,storage,bearer,authenticated,sourceAvailable,grantSelect});
  const release=(grant,id,amount=0)=>db.query(`UPDATE agent_grants SET pending=NULL,spent=spent-? WHERE id=? AND pending=?`,
   [amount,grant.id,id]);

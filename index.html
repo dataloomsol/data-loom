@@ -272,7 +272,27 @@
     <button class="secondary">Create tool</button>
    </form>
   </details>
-  <div id="agent-tool-list"></div><div id="agent-grant-list"></div><div id="agent-calls"></div>
+  <div id="agent-tool-list"></div><div id="agent-grant-list"></div>
+  <section id="agent-passports" class="paid-query-panel" hidden>
+    <h3>Agent Data Passports</h3>
+    <p>Share the tool name, purpose, and dataset version commitment with a partner wallet. Create an API key for the grant before issuing a passport. <a href="/tools/agent-data-passports.md">How passports work ↗</a></p>
+    <form data-passport-issue>
+      <label>Agent grant <select name="grant" required></select></label>
+      <label>Partner wallet <input name="audience" required maxlength="44"></label>
+      <label>Valid for hours <input name="hours" type="number" min="1" max="24" value="24" required></label>
+      <label><input type="checkbox" required> Authorize this partner to see the passport scope.</label>
+      <button type="submit" class="secondary">Create passport</button>
+    </form>
+    <textarea rows="2" readonly aria-label="New passport code" hidden></textarea>
+    <div data-passport-list></div>
+    <form data-passport-verify>
+      <label>Passport code <input name="code" required maxlength="78" autocomplete="off"></label>
+      <button type="submit" class="secondary">Verify passport</button>
+    </form>
+    <p role="status"></p>
+    <dl data-passport-result></dl>
+  </section>
+<div id="agent-calls"></div>
   <details id="agent-batch-panel"><summary>Private Batch Inference</summary>
    <p>Submit 2–200 cases to one permitted tool. Approve one USDC payment and download the decisions and verified Phala receipts as JSON.</p>
    <form id="agent-batch-create">
