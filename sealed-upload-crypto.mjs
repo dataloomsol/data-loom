@@ -1,6 +1,7 @@
 import {ml_kem768_x25519} from '@noble/post-quantum/hybrid.js';
 
 export const protocol = 'dataloom-sealed-upload-xwing-v1';
+export const inferenceReplayProtocol = 'dataloom-inference-replay-xwing-v1';
 export const inferenceProtocol = 'dataloom-private-inference-xwing-v1';
 export const circuitProtocol = 'dataloom-circuit-tracing-xwing-v1';
 export const circuitResultProtocol = 'dataloom-circuit-summary-v1';
