@@ -8,6 +8,7 @@ import {installSealedUploads} from './sealed-uploads.mjs';
 import {installSealedRules} from './sealed-rules.mjs';
 import {installDataRecall} from './data-recall.mjs';
 import {installPrivateDataRouter} from './private-data-router.mjs';
+import {installDataRepair} from './data-repair.mjs';
 import {installInferenceReplay} from './inference-replay.mjs';
 import {installWhatIfInference} from './what-if-inference.mjs';
 import {installInferenceWorkflows} from './inference-workflows.mjs';
@@ -64,6 +65,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  const exclusivity=await installExclusivity(app,{db,authenticated,env,approvedHost,protectedRuntime,attestationClient,payments,licenses:LICENSES});
  const auctionCheckout=await installSealedAuctions(app,{db,authenticated,env,approvedHost,protectedRuntime,attestationClient,payments});
  await installPrivateDataRouter(app,{db,storage,authenticated,env,protectedRuntime});
+ await installDataRepair(app,{db,authenticated,env,protectedRuntime,approvedHost,attestationClient});
  await installInferenceReplay(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient});
  await installWhatIfInference(app,{db,storage,authenticated,env,protectedRuntime});
  await installInferenceWorkflows(app,{db,storage,authenticated,env,protectedRuntime});

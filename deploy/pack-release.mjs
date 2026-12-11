@@ -11,6 +11,7 @@ try{
  const environment={NODE_ENV:'production',PORT:'9200',DATA_DIR:'/data',LOOM_RELEASE_URL:artifactURL,LOOM_RELEASE_SHA256:digest,LOOM_RELEASE_KEY:'${LOOM_RELEASE_KEY}'};for(const key of keys)environment[key]='${'+key+'}';
  for(const name of ['DATA_ESCROW_PROGRAM','DATA_ESCROW_PROGRAM_HASH','DATA_ESCROW_PROGRAM_SIZE','DATA_ESCROW_VERIFIER'])environment[name]='${'+name+':-}';
  for (const name of ['ENABLE_INFERENCE_REPLAY','INFERENCE_REPLAY_BASELINE_MODEL','INFERENCE_REPLAY_CANDIDATE_MODEL']) environment[name]='${'+name+':-}';
+ environment.ENABLE_DATA_REPAIR = '${ENABLE_DATA_REPAIR:-false}';
  environment.ENABLE_PRIVATE_CIRCUIT_TRACING = '${ENABLE_PRIVATE_CIRCUIT_TRACING:-false}';
  environment.CIRCUIT_TRACING_SOCKET = '${CIRCUIT_TRACING_SOCKET:-}';
  environment.ENABLE_DATA_COMMISSIONS = '${ENABLE_DATA_COMMISSIONS:-false}';
