@@ -14,7 +14,7 @@ const responseSchema=z.object({
 }).strict();
 export const DATA_REQUEST_TERMS='Private Data Request v1. Contributor authorizes this response only for the stated task. No training, publication or resale rights. Buyer explicitly accepts and signs the mainnet USDC checkout. 70% contributor, 30% platform. This is a human-supplied response with no inference receipt.';
 
-export async function installDataRequests(app,{db,storage,env,bearer,authenticated,sourceAvailable,grantSelect,build,release}){
+export async function installDataRequests(app,{db,storage,env,bearer,authenticated,sourceAvailable,grantSelect,build,release,reserve}){
  await db.query('CREATE TABLE IF NOT EXISTS agent_data_requests(id TEXT PRIMARY KEY,grant_id TEXT NOT NULL,request_id TEXT NOT NULL,input_hash TEXT NOT NULL,object_id TEXT NOT NULL,response_id TEXT,state TEXT NOT NULL,created BIGINT NOT NULL,expires BIGINT NOT NULL,UNIQUE(grant_id,request_id))');
  const active=async g=>await db.one('SELECT id FROM agent_grants WHERE id=? AND revoked=0',[g.id])&&await sourceAvailable(g);
  const describe=async row=>{
@@ -83,8 +83,7 @@ export async function installDataRequests(app,{db,storage,env,bearer,authenticat
   if(row.state!=='responded'||Number(row.expires)<=Date.now()||!await active(g))return res.status(409).json({error:'Response unavailable or permission changed'});
   const existing=await db.one('SELECT * FROM agent_calls WHERE id=? AND grant_id=?',[id,g.id]);
   if(existing)return res.json({call:id,paymentPath:'/api/agent/v1/calls/'+id});
-  const {rows}=await db.query('UPDATE agent_grants SET pending=?,spent=spent+? WHERE id=? AND token_hash=? AND revoked=0 AND pending IS NULL AND spent+?<=cap RETURNING id',[id,g.price,g.id,g.token_hash,g.price]);
-  if(!rows.length)return res.status(409).json({error:'Grant budget exhausted or another checkout pending'});
+  if(!await reserve(g,id,g.price))return res.status(409).json({error:'Inference budget or grant cap reached, or another checkout is pending'});
   try{
    const response=await storage.get(row.response_id);
    const question=await storage.get(row.object_id);

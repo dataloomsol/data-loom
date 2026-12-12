@@ -14,7 +14,7 @@ export async function installBatchTables(db){
  await db.query("UPDATE agent_batches SET state='failed' WHERE state='running'");
 }
 
-export function installAgentBatches(app,{db,storage,env,enabled,grantSelect,bearer,authenticated,sourceAvailable,validateInput,inferDecision,complete,build,callInfo,release}){
+export function installAgentBatches(app,{db,storage,env,enabled,grantSelect,bearer,authenticated,sourceAvailable,validateInput,inferDecision,complete,build,callInfo,release,reserve}){
  const uuid=z.string().uuid();
  const inputSchema=z.object({grant:uuid.optional(),requestId:uuid,
   cases:z.array(z.record(z.string(),z.unknown())).min(2).max(MAX_BATCH_CASES),
@@ -69,10 +69,7 @@ export function installAgentBatches(app,{db,storage,env,enabled,grantSelect,bear
     [batch.id,batch.grant_id,batch.request_id,batch.input_hash,batch.case_count,batch.price,batch.version,batch.state,batch.created]);
    if(!job.rows.length)return res.status(409).json({error:'This batch request is already preparing'});
    created=true;
-   const reservation=await db.query(`UPDATE agent_grants SET pending=?,spent=spent+? WHERE id=? AND revoked=0
-    AND (token_hash=? OR ?=1) AND pending IS NULL AND spent+?<=cap RETURNING id`,
-    [batch.id,price,g.id,g.token_hash,Number(Boolean(g.browser)),price]);
-   if(!reservation.rows.length)return res.status(409).json({error:'Another checkout is pending or the grant changed'});
+   if(!await reserve(g,batch.id,price))return res.status(409).json({error:'Inference budget or grant cap reached, or another checkout is pending'});
    const day=Math.floor(Date.now()/86400000),slot=hash('agent-batch:'+g.buyer+':'+g.dataset+':'+day);
    const capacity=await db.query('INSERT INTO query_quota(slot,created) VALUES(?,?) ON CONFLICT(slot) DO NOTHING RETURNING slot',[slot,Date.now()]);
    if(!capacity.rows.length)return res.status(429).json({error:'One batch preparation per buyer and dataset per day'});

@@ -1,3 +1,4 @@
+import {installInferenceBudgets} from './inference-budgets.mjs';
 import {installAgentPassports} from './agent-passports.mjs';
 import {installDecisionAppeals} from "./decision-appeals.mjs";
 import {installEvidencePacks} from './evidence-packs.mjs';
@@ -79,13 +80,14 @@ export async function installAgentTools(app,{db,storage,env,authenticated,build=
   if(!grant)return res.status(401).json({error:'A valid agent key is required'});
   req.grant=grant;next();
  };
+ const reserve=await installInferenceBudgets(app,{db,authenticated,bearer});
  await installEvidencePacks(app,{db,storage,bearer,authenticated,sourceAvailable,grantSelect});
  await installDecisionAppeals(app,{db,storage,authenticated,sourceAvailable,grantSelect});
  await installAgentPassports(app,{db,authenticated,grantSelect,sourceAvailable,enabled});
  await installAgentMemory(app,{db,storage,bearer,authenticated,sourceAvailable,grantSelect});
  const release=(grant,id,amount=0)=>db.query(`UPDATE agent_grants SET pending=NULL,spent=spent-? WHERE id=? AND pending=?`,
   [amount,grant.id,id]);
- await installDataRequests(app,{db,storage,env,bearer,authenticated,sourceAvailable,grantSelect,build,release});
+ await installDataRequests(app,{db,storage,env,bearer,authenticated,sourceAvailable,grantSelect,build,release,reserve});
  const callInfo=async call=>{
   if(!call.signature){
    const q=JSON.parse(call.quote);
@@ -106,7 +108,7 @@ export async function installAgentTools(app,{db,storage,env,authenticated,build=
   return callInfo(call);
  };
 
- app.get('/api/agent-tools/status',(req,res)=>res.json({enabled,terms:TERMS,batch:{maxCases:MAX_BATCH_CASES,terms:BATCH_TERMS},delegation:{enabled,path:'/api/agent/v1/delegations'},memory:{enabled:true,path:'/api/agent/v1/memories',maxRetentionDays:30}}));
+ app.get('/api/agent-tools/status',(req,res)=>res.json({enabled,terms:TERMS,inferenceBudget:{ownerPath:'/api/my/inference-budget',agentPath:'/api/agent/v1/inference-budget'},batch:{maxCases:MAX_BATCH_CASES,terms:BATCH_TERMS},delegation:{enabled,path:'/api/agent/v1/delegations'},memory:{enabled:true,path:'/api/agent/v1/memories',maxRetentionDays:30}}));
  app.get('/api/my/agent-tools',authenticated,async(req,res)=>{
   const {rows:tools}=await db.query('SELECT * FROM agent_tools WHERE owner=? ORDER BY created DESC',[req.wallet]);
   const {rows:grants}=await db.query(grantSelect+' WHERE t.owner=? OR g.buyer=? ORDER BY g.created DESC',[req.wallet,req.wallet]);
@@ -174,9 +176,7 @@ export async function installAgentTools(app,{db,storage,env,authenticated,build=
   if(!await sourceAvailable(g))return res.status(409).json({error:'Dataset unavailable for agent calls'});
   if(g.pending&&await db.one('SELECT id FROM agent_calls WHERE id=? AND signature IS NOT NULL',[g.pending]))await release(g,g.pending);
   const id=randomUUID();
-  const {rows}=await db.query('UPDATE agent_grants SET pending=?,spent=spent+? WHERE id=? AND token_hash IS NOT DISTINCT FROM ? AND revoked=0 AND pending IS NULL AND spent+?<=cap RETURNING id',
-   [id,g.price,g.id,g.token_hash,g.price]);
-  if(!rows.length)return res.status(409).json({error:'Grant cap reached or another call is pending'});
+  if(!await reserve(g,id,g.price))return res.status(409).json({error:'Inference budget or grant cap reached, or another call is pending'});
   let stored=false;
   try{
    const now=Date.now(),day=Math.floor(now/86400000),prefix=hash(g.buyer+'\n'+g.dataset+'\n'+day);
@@ -213,7 +213,7 @@ export async function installAgentTools(app,{db,storage,env,authenticated,build=
  app.post('/api/agent/v1/calls',bearer,prepareCall(false));
  app.post('/api/agent/v1/delegations',bearer,prepareCall(true));
  installAgentBatches(app,{db,storage,env,enabled,grantSelect,bearer,authenticated,sourceAvailable,validateInput,
-  inferDecision,complete,build,callInfo,release});
+  inferDecision,complete,build,callInfo,release,reserve});
  const accessible=async(req,res,next)=>{
   if(req.get('authorization'))return bearer(req,res,next);
   return authenticated(req,res,async()=>{
