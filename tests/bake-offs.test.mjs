@@ -13,7 +13,7 @@ test('comparison stays private until the sponsor publishes aggregate rankings', 
   const dir = await mkdtemp(join(tmpdir(), 'loom-bake-'));
   const db = await openDb({DATA_DIR:dir});
   const wallet = n => bs58.encode(Buffer.alloc(32,n));
-  const [sponsor, first, second] = [1,2,3].map(wallet);
+  const [sponsor, first, second, third] = [1,2,3,4].map(wallet);
   const dataset = randomUUID();
   const objects = new Map([[dataset,{content:'hidden benchmark'}]]);
   await db.query('CREATE TABLE trial_policies (dataset TEXT PRIMARY KEY, enabled INTEGER)');
@@ -24,13 +24,13 @@ test('comparison stays private until the sponsor publishes aggregate rankings', 
   app.use(express.json());
   app.use((req,_res,next)=>{req.wallet=req.get('x-wallet');next()});
   await installBakeOffs(app,{
-    db, models:['test-model'], env:{},
+    db, models:['test-model','strong-model'], env:{},
     authenticated:(req,res,next)=>req.wallet?next():res.sendStatus(401),
     storage:{get:async id=>objects.get(id),put:async(id,value)=>objects.set(id,value),remove:async id=>objects.delete(id)},
     parseBenchmark: content => {assert.equal(content,'hidden benchmark');return [1,2,3,4,5]},
-    evaluateBenchmark:async ({benchmarkPrompt,beforeCase})=>{
+    evaluateBenchmark:async ({benchmarkPrompt,beforeCase,models})=>{
       await beforeCase();
-      return {models:[{correct:benchmarkPrompt==='vendor private instructions'?5:4,total:5,
+      return {models:[{correct:benchmarkPrompt==='vendor private instructions'||models[0]==='strong-model'?5:4,total:5,
         averageLatencyMs:123,reportedCostUsd:0.1,receipts:Array(5).fill({})}]};
     },
   });
@@ -76,4 +76,32 @@ test('comparison stays private until the sponsor publishes aggregate rankings', 
   assert.ok(!JSON.stringify(publicResult).includes('vendor private instructions'));
   assert.equal((await request(path+'/publication',sponsor,{published:false})).status,200);
   assert.equal((await request(path)).status,404);
+
+  await db.query('UPDATE bake_offs SET day=day-1 WHERE id=?',[id]);
+  const bidding=await request('',sponsor,{dataset,title:'Model bids',vendors:[first,second,third],minAccuracyPercent:100});
+  assert.equal(bidding.status,201);
+  const bidPath='/'+(await bidding.json()).id;
+  for (const [actor,label,model,priceMicros] of [
+    [first,'Lower price','strong-model',2000000],
+    [second,'Below threshold','test-model',1000000],
+    [third,'Higher price','strong-model',3000000],
+  ]) {
+    const entry=await request(bidPath+'/entries',actor,{label,model,priceMicros,consentToPublish:false});
+    assert.equal(entry.status,201);
+    assert.equal((await request(bidPath+'/evaluate/'+(await entry.json()).id,sponsor,{})).status,202);
+  }
+  let comparison;
+  for(let i=0;i<50;i++){
+    comparison=await (await request(bidPath,sponsor)).json();
+    if(comparison.entries.every(row=>row.state==='complete'))break;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.deepEqual(comparison.bidding.qualified.map(row=>row.priceMicros),[2000000,3000000]);
+  assert.equal(comparison.entries.find(row=>row.vendor===second).qualified,false);
+  const bidder=await (await request(bidPath,first)).json();
+  assert.equal(bidder.own.priceMicros,2000000);
+  assert.equal(bidder.entries,undefined);
+  assert.equal(bidder.bidding.qualified,undefined);
+  assert.equal((await request(bidPath+'/publication',sponsor,{published:true})).status,409);
+  assert.equal((await request(bidPath)).status,404);
 });

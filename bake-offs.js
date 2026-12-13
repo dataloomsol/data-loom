@@ -29,23 +29,30 @@ export function initBakeOffs({api,requireIdentity,escape}) {
     return `${entry.correct}/${entry.total} correct · ${entry.averageLatencyMs} ms avg · ${escape(cost)} · ${entry.verifiedReceipts} verified receipts`;
   }
 
+  const bidPrice = micros => new Intl.NumberFormat('en', {
+    style:'currency',currency:'USD',maximumFractionDigits:6,
+  }).format(micros / 1_000_000);
+
   async function load(id) {
     selected = null;
     output.replaceChildren();
     const data = await api(route(id));
     selected = data.id;
     open.elements.id.value = data.id;
+    const bidding = data.bidding;
     const rows = data.entries ?? (data.own ? [data.own] : []);
     output.innerHTML = `<h4>${escape(data.title)}</h4><p>Share ID <code>${escape(data.id)}</code></p>
-      ${rows.map(entry => `<p><strong>${escape(entry.label)}</strong> · ${escape(entry.model)}<br>${score(entry)}
+      ${bidding?`<p>Minimum accuracy ${escape(bidding.minAccuracyPercent)}% · Bids in USD per 1,000 requests</p>`:''}
+      ${rows.map(entry => `<p><strong>${escape(entry.label)}</strong> · ${escape(entry.model)}<br>${score(entry)}${bidding?` · ${escape(bidPrice(entry.priceMicros))}${entry.state==='complete'?entry.qualified?' · Qualified':' · Below requirements':''}`:''}
         ${entry.state==='submitted'&&entry.id?` <button class="secondary" data-bake-evaluate="${escape(entry.id)}">Run evaluation</button>`:''}</p>`).join('')}
-      ${data.role==='sponsor'?`<button class="secondary" data-bake-publish="${!data.published}">${data.published?'Withdraw rankings':'Publish rankings'}</button>`:''}
+      ${data.role==='sponsor'&&!bidding?`<button class="secondary" data-bake-publish="${!data.published}">${data.published?'Withdraw rankings':'Publish rankings'}</button>`:''}
       ${data.role==='vendor'&&!data.own&&!data.published&&models.length?`<form data-bake-entry>
-        <label>Public entry label<input name="label" maxlength="60" required></label>
+        <label>Entry label<input name="label" maxlength="60" required></label>
         <label>Model<select name="model">${models.map(model=>`<option>${escape(model)}</option>`).join('')}</select></label>
-        <label>Candidate instructions (optional)<textarea name="prompt" maxlength="4000"></textarea></label>
-        <label class="consent"><input type="checkbox" required> I agree that the sponsor may publish my entry label, model and aggregate results.</label>
-        <button>Submit candidate</button></form>`:''}
+        ${bidding?`<label>Bid in USD per 1,000 requests<input name="price" type="number" min="0" max="1000" step="0.000001" required></label>`:`<label>Candidate instructions (optional)<textarea name="prompt" maxlength="4000"></textarea></label>
+        <label class="consent"><input type="checkbox" required> I agree that the sponsor may publish my entry label, model and aggregate results.</label>`}
+        <button>${bidding?'Submit private bid':'Submit candidate'}</button></form>`:''}
+      ${bidding?.qualified?`<h4>Qualified bids by price</h4>${bidding.qualified.length?`<ol>${bidding.qualified.map(row=>`<li>${escape(row.label)} · ${escape(row.model)} · ${escape(bidPrice(row.priceMicros))}</li>`).join('')}</ol>`:'<p>No qualified bids yet.</p>'}`:''}
       ${data.rankings?`<h4>${data.published?'Published rankings':'Private rankings preview'}</h4><ol>${data.rankings.map(row=>`<li>${escape(row.label)} · ${escape(row.model)}<br>${score(row)}</li>`).join('')}</ol>`:''}`;
   }
 
@@ -62,6 +69,7 @@ export function initBakeOffs({api,requireIdentity,escape}) {
       await requireIdentity();
       const form = new FormData(create);
       const data = await api('/api/bake-offs', {title:form.get('title'),dataset:form.get('dataset'),
+        ...(form.get('accuracy')!=='' ? {minAccuracyPercent:Number(form.get('accuracy'))} : {}),
         vendors:form.get('vendors').trim().split(/[\s,]+/)});
       await load(data.id);
     });
@@ -80,7 +88,7 @@ export function initBakeOffs({api,requireIdentity,escape}) {
     void run(event.submitter, async () => {
       const id = selected;
       const form = new FormData(event.target);
-      await api(route(id)+'/entries', {label:form.get('label'),model:form.get('model'),prompt:form.get('prompt'),consentToPublish:true});
+      await api(route(id)+'/entries', {label:form.get('label'),model:form.get('model'),...(form.has('price') ? {priceMicros:Math.round(Number(form.get('price'))*1_000_000),consentToPublish:false} : {prompt:form.get('prompt'),consentToPublish:true})});
       await load(id);
     });
   };

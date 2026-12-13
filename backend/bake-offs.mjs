@@ -7,6 +7,7 @@ const uuid = z.string().uuid();
 const campaignInput = z.object({
   dataset: uuid,
   title: z.string().trim().min(3).max(100),
+  minAccuracyPercent: z.number().int().min(1).max(100).optional(),
   vendors: z.array(z.string().refine(validWallet)).min(2).max(5)
     .refine(wallets => new Set(wallets).size === wallets.length),
 }).strict();
@@ -14,7 +15,8 @@ const entryInput = z.object({
   label: z.string().trim().min(1).max(60),
   model: z.string().min(1).max(200),
   prompt: z.string().max(4000).optional(),
-  consentToPublish: z.literal(true),
+  consentToPublish: z.boolean(),
+  priceMicros: z.number().int().min(0).max(1_000_000_000).optional(),
 }).strict();
 
 export async function installBakeOffs(app, {db, storage, authenticated, models, parseBenchmark, evaluateBenchmark, env, infer}) {
@@ -27,12 +29,14 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     id TEXT PRIMARY KEY, campaign TEXT NOT NULL, vendor TEXT NOT NULL, model TEXT NOT NULL,
     label TEXT NOT NULL, state TEXT NOT NULL, started BIGINT, result TEXT, UNIQUE(campaign,vendor)
   )`);
+  await db.query('CREATE TABLE IF NOT EXISTS model_bidding_campaigns (campaign TEXT PRIMARY KEY, min_accuracy INTEGER NOT NULL)');
+  await db.query('CREATE TABLE IF NOT EXISTS model_bids (entry TEXT PRIMARY KEY, price_micros BIGINT NOT NULL)');
   const available = models.length > 0;
-  const getCampaign = id => db.one('SELECT * FROM bake_offs WHERE id=?', [uuid.parse(id)]);
+  const getCampaign = id => db.one('SELECT b.*, m.min_accuracy FROM bake_offs b LEFT JOIN model_bidding_campaigns m ON m.campaign=b.id WHERE b.id=?', [uuid.parse(id)]);
   async function entries(id) {
     await db.query("UPDATE bake_off_entries SET state='failed' WHERE campaign=? AND state='running' AND started<?",
       [id, Date.now()-50*60000]);
-    return (await db.query('SELECT * FROM bake_off_entries WHERE campaign=? ORDER BY id', [id])).rows;
+    return (await db.query('SELECT e.*, b.price_micros FROM bake_off_entries e LEFT JOIN model_bids b ON b.entry=e.id WHERE e.campaign=? ORDER BY e.id', [id])).rows;
   }
   const source = (id, owner) => db.one(`SELECT d.id,d.commitment,d.title FROM datasets d JOIN trial_policies p ON p.dataset=d.id AND p.enabled=1
     WHERE d.id=? AND d.owner=? AND d.state='draft' AND ${unpaused}`, [id, owner]);
@@ -40,6 +44,12 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     label: row.label, model: row.model, state: row.state,
     ...(row.result ? JSON.parse(row.result) : {}),
   });
+  function offer(row, minimum) {
+    const result = metric(row);
+    return {...result, priceMicros:Number(row.price_micros),
+      qualified:result.state==='complete' && result.total>0 &&
+        result.verifiedReceipts===result.total && result.correct*100>=minimum*result.total};
+  }
   function rankings(rows) {
     const sorted = rows.filter(row => row.state === 'complete').map(metric)
       .sort((a,b) => b.correct-a.correct || a.averageLatencyMs-b.averageLatencyMs);
@@ -61,9 +71,14 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     parseBenchmark((await storage.get(dataset.id)).content);
     const id = randomUUID();
     const now = Date.now();
-    const created = await db.query(`INSERT INTO bake_offs(id,sponsor,day,dataset,commitment,title,vendors,created)
-      VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(sponsor,day) DO NOTHING RETURNING id`,
+    const created = await db.transaction(async tx => {
+      const result = await tx.query(`INSERT INTO bake_offs(id,sponsor,day,dataset,commitment,title,vendors,created)
+        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(sponsor,day) DO NOTHING RETURNING id`,
       [id,req.wallet,Math.floor(now/86400000),dataset.id,dataset.commitment,input.title,JSON.stringify(input.vendors),now]);
+      if (result.rows.length && input.minAccuracyPercent != null)
+        await tx.query('INSERT INTO model_bidding_campaigns(campaign,min_accuracy) VALUES(?,?)',[id,input.minAccuracyPercent]);
+      return result;
+    });
     if (!created.rows.length) return res.status(429).json({error:'One bake-off per sponsor per UTC day'});
     res.status(201).json({id});
   });
@@ -75,12 +90,17 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     const invited = JSON.parse(campaign.vendors).includes(req.wallet);
     if (!sponsor && !invited && !campaign.published) return res.sendStatus(404);
     const rows = await entries(campaign.id);
+    const minimum = campaign.min_accuracy;
+    const present = minimum == null ? metric : row => offer(row,minimum);
+    const qualified = minimum != null && sponsor ? rows.map(present).filter(row=>row.qualified)
+      .sort((a,b)=>a.priceMicros-b.priceMicros || b.correct-a.correct || a.averageLatencyMs-b.averageLatencyMs) : null;
     res.json({
+      ...(minimum != null ? {bidding:{minAccuracyPercent:minimum,priceUnit:'USD per 1,000 requests',...(qualified ? {qualified} : {})}} : {}),
       id:campaign.id, title:campaign.title, commitment:campaign.commitment,
       role:sponsor?'sponsor':invited?'vendor':'viewer', published:!!campaign.published,
-      ...(sponsor ? { entries:rows.map(row => ({id:row.id,vendor:row.vendor,...metric(row)})) } : {}),
-      ...(invited ? { own:rows.filter(row => row.vendor === req.wallet).map(metric)[0] ?? null } : {}),
-      ...(sponsor || campaign.published ? { rankings:rankings(rows) } : {}),
+      ...(sponsor ? { entries:rows.map(row => ({id:row.id,vendor:row.vendor,...present(row)})) } : {}),
+      ...(invited ? { own:rows.filter(row => row.vendor === req.wallet).map(present)[0] ?? null } : {}),
+      ...(minimum == null && (sponsor || campaign.published) ? { rankings:rankings(rows) } : {}),
     });
   });
   app.post('/api/bake-offs/:id/entries', authenticated, async (req,res) => {
@@ -89,14 +109,21 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     if (!campaign || !JSON.parse(campaign.vendors).includes(req.wallet)) return res.sendStatus(404);
     const input = entryInput.parse(req.body);
     if (!models.includes(input.model)) return res.status(400).json({error:'Choose a currently verified model'});
+    const bidding=campaign.min_accuracy != null;
+    if (bidding ? input.priceMicros==null || input.consentToPublish || Boolean(input.prompt) : input.priceMicros!=null || !input.consentToPublish)
+      return res.status(400).json({error:bidding ? 'Provide a private price without custom instructions' : 'Publication consent is required for bake-offs'});
     const id = randomUUID();
     await storage.put(id, {prompt:input.prompt ?? ''});
     let result;
     try {
-      result = await db.query(`INSERT INTO bake_off_entries(id,campaign,vendor,model,label,state)
+      result = await db.transaction(async tx => {
+        const inserted = await tx.query(`INSERT INTO bake_off_entries(id,campaign,vendor,model,label,state)
         SELECT ?,id,?,?,?,'submitted' FROM bake_offs WHERE id=? AND published=0
         ON CONFLICT(campaign,vendor) DO NOTHING RETURNING id`,
         [id,req.wallet,input.model,input.label,campaign.id]);
+        if(inserted.rows.length && bidding)await tx.query('INSERT INTO model_bids(entry,price_micros) VALUES(?,?)',[id,input.priceMicros]);
+        return inserted;
+      });
     } catch (error) {
       await storage.remove(id);
       throw error;
@@ -143,6 +170,7 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     const { published } = z.object({published:z.boolean()}).strict().parse(req.body);
     const campaign = await getCampaign(id);
     if (!campaign || campaign.sponsor !== req.wallet) return res.sendStatus(404);
+    if (campaign.min_accuracy != null) return res.status(409).json({error:'Model bidding campaigns are private'});
     await entries(id);
     const changed = await db.query(`UPDATE bake_offs SET published=? WHERE id=? AND sponsor=?
       AND (?=0 OR ((SELECT COUNT(*) FROM bake_off_entries WHERE campaign=bake_offs.id AND state='complete')>=2
