@@ -362,7 +362,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     picker.focus({preventScroll:true});
   }});
   initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account}),connectWallet:walletChoice});
-  initBakeOffs({api,requireIdentity,escape});
+  initBakeOffs({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initBlindTrials({api,requireIdentity,escape,money,identity:()=>identity,walletState:()=>({wallet,account})});
   const refreshLedger=initConsentLedger({api,identity:()=>identity,money,refreshMarkets:async()=>{await Promise.all([refreshMarket(),refreshQueryMarket()]);}});
   initProofCards({api,toast});

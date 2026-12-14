@@ -303,7 +303,7 @@ export async function installBlindTrials(app,{db,storage,env,authenticated,build
   }catch(e){active.delete(wallet);throw e}finally{if(!await db.one("SELECT id FROM trial_jobs WHERE id=? AND state='running'",[id]))active.delete(wallet)}
  };
  app.post('/api/trial-orders',authenticated,async(req,res)=>{const r=await prepareTrial(req.wallet,req.body);res.status(r.status).json(r.data)});
- await installBakeOffs(app,{db,storage,authenticated,models:enabled?(routingModels.length?routingModels:TRIAL_MODELS):[],parseBenchmark,evaluateBenchmark,env,infer});
+ await installBakeOffs(app,{db,storage,authenticated,models:enabled?(routingModels.length?routingModels:TRIAL_MODELS):[],parseBenchmark,evaluateBenchmark,env,infer,build,verify});
  await installRegressionWatch(app,{db,storage,authenticated,enabled,prepareTrial});
  app.get('/api/trial-jobs/:id',authenticated,async(req,res)=>{const j=await db.one('SELECT * FROM trial_jobs WHERE id=? AND buyer=?',[uuid.parse(req.params.id),req.wallet]);if(!j)return res.status(404).json({error:'Trial preparation not found'});if(j.state!=='ready')return res.json({id:j.id,state:j.state,...(j.state==='failed'?{error:'Trial did not complete with verified receipts. No payment was prepared; retry tomorrow.'}:{})});const o=await db.one('SELECT * FROM trial_orders WHERE id=?',[j.id]);res.json({id:j.id,state:'ready',transaction:o.tx,summary:JSON.parse(o.summary),terms:o.terms,simulation:true})});
  app.post('/api/trial-orders/:id/payment',authenticated,async(req,res)=>{

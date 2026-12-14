@@ -23,14 +23,18 @@ test('comparison stays private until the sponsor publishes aggregate rankings', 
   const app=express();
   app.use(express.json());
   app.use((req,_res,next)=>{req.wallet=req.get('x-wallet');next()});
-  await installBakeOffs(app,{
+  let time=0, lowerScore=false;
+  const {tick}=await installBakeOffs(app,{
+    qualityOptions:{schedule:false,now:()=>time},
+    verify:async (_signature,message)=>assert.equal(message,"test"),
+    build:async ({price})=>({simulation:true,price,message:"test"}),
     db, models:['test-model','strong-model'], env:{},
     authenticated:(req,res,next)=>req.wallet?next():res.sendStatus(401),
     storage:{get:async id=>objects.get(id),put:async(id,value)=>objects.set(id,value),remove:async id=>objects.delete(id)},
     parseBenchmark: content => {assert.equal(content,'hidden benchmark');return [1,2,3,4,5]},
     evaluateBenchmark:async ({benchmarkPrompt,beforeCase,models})=>{
       await beforeCase();
-      return {models:[{correct:benchmarkPrompt==='vendor private instructions'||models[0]==='strong-model'?5:4,total:5,
+      return {models:[{correct:!lowerScore&&(benchmarkPrompt==='vendor private instructions'||models[0]==='strong-model')?5:4,total:5,
         averageLatencyMs:123,reportedCostUsd:0.1,receipts:Array(5).fill({})}]};
     },
   });
@@ -104,4 +108,42 @@ test('comparison stays private until the sponsor publishes aggregate rankings', 
   assert.equal(bidder.bidding.qualified,undefined);
   assert.equal((await request(bidPath+'/publication',sponsor,{published:true})).status,409);
   assert.equal((await request(bidPath)).status,404);
+
+  const qualifiedEntry=comparison.entries.find(row=>row.vendor===first);
+  const proposed=await request('/../sustained-quality',sponsor,
+    {campaign:bidPath.slice(1),entry:qualifiedEntry.id,minimum:100,price:5000000,cadence:1,rounds:4});
+  assert.equal(proposed.status,201);
+  const agreement='/../sustained-quality/'+(await proposed.json()).id;
+  assert.equal((await request(agreement+'/accept',second,{consent:true})).status,409);
+  assert.equal((await request(agreement+'/accept',first,{consent:true})).status,200);
+  const qualityPath='/../sustained-quality/campaign'+bidPath;
+  await tick();
+  assert.deepEqual((await (await request(qualityPath,sponsor)).json())[0].runs,[]);
+  time+=86400000;
+  await Promise.all([tick(),tick()]);
+  const firstRound=(await (await request(qualityPath,sponsor)).json())[0].runs;
+  assert.equal(firstRound.length,1);
+  assert.equal(firstRound[0].state,'passed');
+  assert.equal(firstRound[0].qualified,false);
+  assert.equal((await request(agreement+'/runs/'+firstRound[0].id+'/checkout',sponsor,{version:0,accept:true})).status,409);
+  lowerScore=true;
+  time+=86400000;
+  await tick();
+  lowerScore=false;
+  time+=86400000;
+  await tick();
+  time+=86400000;
+  await tick();
+  const finished=(await (await request(qualityPath,first)).json())[0];
+  assert.equal(finished.state,'complete');
+  assert.deepEqual(finished.runs.map(r=>[r.state,r.qualified]),[
+    ['passed',false],['below-floor',false],['passed',false],['passed',true],
+  ]);
+  const checkout=agreement+'/runs/'+finished.runs[3].id+'/checkout';
+  assert.equal((await request(checkout,first,{version:0,accept:true})).status,409);
+  assert.equal((await (await request(checkout,sponsor,{version:0,accept:true})).json()).price,5000000);
+  const confirm=agreement+'/runs/'+finished.runs[3].id+'/confirm';
+  assert.equal((await request(confirm,sponsor,{signature:'1'.repeat(88)})).status,200);
+  assert.equal((await request(confirm,sponsor,{signature:'2'.repeat(88)})).status,409);
+  assert.deepEqual(await (await request(qualityPath,second)).json(),[]);
 });

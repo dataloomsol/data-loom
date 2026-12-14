@@ -1,3 +1,4 @@
+import {installSustainedQuality} from './sustained-quality.mjs';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { validWallet } from './security.mjs';
@@ -19,7 +20,7 @@ const entryInput = z.object({
   priceMicros: z.number().int().min(0).max(1_000_000_000).optional(),
 }).strict();
 
-export async function installBakeOffs(app, {db, storage, authenticated, models, parseBenchmark, evaluateBenchmark, env, infer}) {
+export async function installBakeOffs(app, {db, storage, authenticated, models, parseBenchmark, evaluateBenchmark, env, infer, build, verify, qualityOptions}) {
   await db.query(`CREATE TABLE IF NOT EXISTS bake_offs (
     id TEXT PRIMARY KEY, sponsor TEXT NOT NULL, day BIGINT NOT NULL, dataset TEXT NOT NULL,
     commitment TEXT NOT NULL, title TEXT NOT NULL, vendors TEXT NOT NULL, created BIGINT NOT NULL,
@@ -179,4 +180,5 @@ export async function installBakeOffs(app, {db, storage, authenticated, models, 
     if (!changed.rows.length) return res.status(409).json({error:'Only the sponsor can publish after all submissions finish and at least two complete'});
     res.json({published});
   });
+  return installSustainedQuality(app,{db,storage,authenticated,models,source,parseBenchmark,evaluateBenchmark,env,infer,build,verify,...qualityOptions});
 }

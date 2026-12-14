@@ -1,4 +1,6 @@
-export function initBakeOffs({api,requireIdentity,escape}) {
+import {qualityApi,qualityMarkup} from './sustained-quality.js';
+
+export function initBakeOffs({api,requireIdentity,escape,identity,paymentWallet}) {
   const panel = document.querySelector('#bake-off-panel');
   const find = selector => panel.querySelector(selector);
   const status = find('[data-bake-status]');
@@ -7,6 +9,7 @@ export function initBakeOffs({api,requireIdentity,escape}) {
   const create = find('[data-bake-create]');
   const datasets = find('[data-bake-datasets]');
   let models = [], selected;
+  const quality=qualityApi(api);
   const route = id => '/api/bake-offs/'+encodeURIComponent(id);
 
   async function run(button, action) {
@@ -37,6 +40,7 @@ export function initBakeOffs({api,requireIdentity,escape}) {
     selected = null;
     output.replaceChildren();
     const data = await api(route(id));
+    const agreements=data.bidding?await quality.list(data.id):[];
     selected = data.id;
     open.elements.id.value = data.id;
     const bidding = data.bidding;
@@ -54,6 +58,7 @@ export function initBakeOffs({api,requireIdentity,escape}) {
         <button>${bidding?'Submit private bid':'Submit candidate'}</button></form>`:''}
       ${bidding?.qualified?`<h4>Qualified bids by price</h4>${bidding.qualified.length?`<ol>${bidding.qualified.map(row=>`<li>${escape(row.label)} · ${escape(row.model)} · ${escape(bidPrice(row.priceMicros))}</li>`).join('')}</ol>`:'<p>No qualified bids yet.</p>'}`:''}
       ${data.rankings?`<h4>${data.published?'Published rankings':'Private rankings preview'}</h4><ol>${data.rankings.map(row=>`<li>${escape(row.label)} · ${escape(row.model)}<br>${score(row)}</li>`).join('')}</ol>`:''}`;
+    if(bidding)output.insertAdjacentHTML('beforeend',qualityMarkup(data,agreements,escape));
   }
 
   datasets.onclick = () => run(datasets, async () => {
@@ -83,6 +88,17 @@ export function initBakeOffs({api,requireIdentity,escape}) {
     void run(event.submitter, () => load(open.elements.id.value.trim()));
   };
   output.onsubmit = event => {
+    if(event.target.matches('[data-quality-propose],[data-quality-confirm]')){
+      event.preventDefault();
+      const form=event.target;
+      void run(event.submitter,async()=>{
+        const campaign=selected,input=new FormData(form);
+        if(form.matches('[data-quality-propose]'))await quality.propose(campaign,input);
+        else await quality.confirm(form.dataset.id,form.dataset.run,input.get('signature').trim());
+        await load(campaign);
+      });
+      return;
+    }
     if (!event.target.matches('[data-bake-entry]')) return;
     event.preventDefault();
     void run(event.submitter, async () => {
@@ -93,6 +109,23 @@ export function initBakeOffs({api,requireIdentity,escape}) {
     });
   };
   output.onclick = event => {
+    const control=event.target.closest('[data-quality-action]');
+    if(control){
+      void run(control,async()=>{
+        const campaign=selected,{id,run:round,qualityAction}=control.dataset;
+        if(qualityAction==='pay'){
+          const signer=await paymentWallet(identity());
+          const quote=await quality.checkout(id,round,signer.version);
+          if(quote.paid){await load(campaign);return;}
+          if(!quote.simulation)throw Error('Payment simulation did not pass.');
+          const signature=await signer.send(quote.transaction);
+          try{await quality.confirm(id,round,signature);}
+          catch{await load(campaign);throw Error('Payment submitted. Verify it with this signature: '+signature);}
+        }else await quality[qualityAction](id);
+        await load(campaign);
+      });
+      return;
+    }
     const button = event.target.closest('[data-bake-evaluate],[data-bake-publish]');
     if (!button) return;
     void run(button, async () => {
