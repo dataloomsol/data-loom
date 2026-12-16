@@ -1,3 +1,4 @@
+import {installDataBundles} from './data-bundles.mjs';
 import {installDataMissions} from './data-missions.mjs';
 import {installDataSwaps} from './data-swaps.mjs';
 import {installDataRoyalties} from './data-royalties.mjs';
@@ -54,6 +55,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  await installByom(app,{db,storage,authenticated,env,approvedHost,attestationClient});
  await installComputeCapsules(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,hostAppId});
  installPrivateValidation(app,{db,storage,authenticated,env,approvedHost,attestationClient});
+ await installDataBundles(app,{db,storage,authenticated,env,approvedHost,attestationClient});
  await installDataCoverage(app,{db,storage,authenticated,env,approvedHost,attestationClient});
  const missions=await installDataMissions(app,{db,storage,authenticated,env,approvedHost,attestationClient,payments});
  await installDataSwaps(app,{db,storage,authenticated,env,approvedHost,attestationClient});
