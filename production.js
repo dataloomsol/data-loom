@@ -1,3 +1,4 @@
+import {initLicenseExchange} from './license-exchange.js';
 import {initDataBundles} from './data-bundles.js';
 import {initDataMissions} from './data-missions.js';
 import {initDataSwaps} from './data-swaps.js';
@@ -363,6 +364,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     picker.focus({preventScroll:true});
   }});
   initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account}),connectWallet:walletChoice});
+  initLicenseExchange({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initDataBundles({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initBakeOffs({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initBlindTrials({api,requireIdentity,escape,money,identity:()=>identity,walletState:()=>({wallet,account})});
