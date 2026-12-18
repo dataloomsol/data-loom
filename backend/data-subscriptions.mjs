@@ -7,6 +7,7 @@ const base = '/api/data-subscriptions';
 const uuid = z.string().uuid();
 const field = z.string().trim().min(1).max(100);
 const day = 86400000;
+const hour = 3600000;
 const maxRows = 10000;
 const timestamp = z.iso.datetime({offset:true});
 const isRow = row => row && typeof row==='object' && !Array.isArray(row);
@@ -14,8 +15,13 @@ const criteriaSchema = z.object({
   minRows:z.number().int().min(1).max(maxRows),
   timestampField:field,
   maxAgeHours:z.number().int().min(1).max(8760),
+  refresh:z.strictObject({
+    intervalHours:z.number().int().min(1).max(720),
+    retentionDays:z.number().int().min(1).max(365),
+  }).optional(),
   fields:z.array(z.object({name:field,type:z.enum(['string','number','boolean','object','array'])}).strict()).min(1).max(20)
-}).strict().refine(c=>new Set(c.fields.map(f=>f.name)).size===c.fields.length,'Schema fields must be unique.');
+}).strict().refine(c=>new Set(c.fields.map(f=>f.name)).size===c.fields.length,'Schema fields must be unique.').refine(c=>!c.refresh||c.fields.every(f=>['string','number','boolean'].includes(f.type)),
+  'Refresh grants support scalar fields only.');
 
 export function checkSubscriptionRelease(content,criteria,now) {
   let rows;
@@ -36,6 +42,15 @@ export function checkSubscriptionRelease(content,criteria,now) {
     return typeof value===type && (type!=='number'||Number.isFinite(value));
   }));
   return {jsonRows:Boolean(valid),coverage:Boolean(coverage),freshness:Boolean(freshness),schema:Boolean(schema)};
+}
+
+export function projectRefreshSnapshot(content,fields) {
+  return JSON.stringify(JSON.parse(content).map(row=>
+    Object.fromEntries(fields.map(({name})=>[name,row[name]]))));
+}
+
+function withinRetention(report,now) {
+  return !report.snapshot || now < report.snapshot.availableUntil;
 }
 
 export async function installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',protectedRuntime,attestationClient}) {
@@ -108,7 +123,7 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
       WHERE r.subscription=? AND (r.passed=1 OR ?=?) ORDER BY r.created DESC LIMIT 100`,[id,req.wallet,s.owner]);
     const available=s.state==='active'&&Number(s.expires)>Date.now()&&Boolean(await licensedRoot(db,s));
     res.json({subscription:show(s),releases:rows.map(r=>({version:r.version,passed:r.passed===1,
-      ...JSON.parse(r.document),download:available&&req.wallet===s.buyer&&r.passed===1&&r.accessible===1?
+      ...JSON.parse(r.document),download:available&&withinRetention(JSON.parse(r.document).report,Date.now())&&req.wallet===s.buyer&&r.passed===1&&r.accessible===1?
         `${base}/${id}/releases/${r.version}/download`:null}))});
   });
   app.post(base+'/:id/releases',authenticated,noStore,async(req,res)=>{
@@ -136,6 +151,13 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     const passed=Object.values(checks).every(Boolean);
     const report={format:'dataloom-subscription-release-v1',subscription:id,rootCommitment:s.commitment,
       version,commitment:source.commitment,criteria,termsDigest:hash(s.terms),checks,passed,checkedAt:new Date(now).toISOString()};
+    if(criteria.refresh&&passed){
+      report.snapshot={
+        digest:hash(projectRefreshSnapshot(object.content,criteria.fields)),
+        fields:criteria.fields.map(f=>f.name),
+        availableUntil:Math.min(Number(s.expires),now+criteria.refresh.retentionDays*day),
+      };
+    }
     const reportData=hash(JSON.stringify(report));
     const quote=await attestationClient.getQuote(Buffer.from(reportData,'hex'));
     if(!quote?.quote)return res.status(503).json({error:'Release attestation unavailable.'});
@@ -143,6 +165,12 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     const saved=await db.transaction(async tx=>{
       const locked=await tx.one("UPDATE private_subscriptions SET state=state WHERE id=? AND state='active' RETURNING *",[id]);
       if(!locked||Number(locked.expires)<=Date.now()||!await licensedRoot(tx,locked))return null;
+      const existing=await tx.one('SELECT document FROM private_subscription_releases WHERE subscription=? AND version=?',[id,version]);
+      if(existing)return existing;
+      if(criteria.refresh&&passed){
+        const latest=await tx.one('SELECT MAX(created) AS created FROM private_subscription_releases WHERE subscription=? AND passed=1',[id]);
+        if(latest.created!=null&&now<Number(latest.created)+criteria.refresh.intervalHours*hour)return {cadenceBlocked:true};
+      }
       const active=await tx.one(`UPDATE datasets SET state=state WHERE id=? AND owner=? AND commitment=?
         AND state IN ('draft','subscription') RETURNING id`,[version,req.wallet,source.commitment]);
       if(!active||await tx.one('SELECT derivative FROM data_royalties WHERE derivative=?',[version])||
@@ -154,6 +182,7 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
         ON CONFLICT(subscription,version) DO NOTHING RETURNING document`,[id,version,source.commitment,passed?1:0,JSON.stringify(document),now]);
       return inserted||tx.one('SELECT document FROM private_subscription_releases WHERE subscription=? AND version=?',[id,version]);
     });
+    if(saved?.cadenceBlocked)return res.status(409).json({error:'The minimum refresh interval has not elapsed.'});
     if(!saved)return res.status(409).json({error:'Dataset or subscription changed during verification.'});
     res.status(201).json(JSON.parse(saved.document));
   });
@@ -161,7 +190,7 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     const id=uuid.parse(req.params.id),version=uuid.parse(req.params.version);
     const s=await find(db,id);
     if(!s||req.wallet!==s.buyer||s.state!=='active'||Number(s.expires)<=Date.now()||!await licensedRoot(db,s))return res.sendStatus(403);
-    const release=await db.one(`SELECT r.commitment FROM private_subscription_releases r JOIN datasets d
+    const release=await db.one(`SELECT r.commitment,r.document FROM private_subscription_releases r JOIN datasets d
       ON d.id=r.version AND d.commitment=r.commitment WHERE r.subscription=? AND r.version=?
       AND r.passed=1 AND d.state='subscription' AND ${unpaused}`,[id,version]);
     if(!release)return res.sendStatus(404);
@@ -169,6 +198,14 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     if(!object.salt||hash(object.salt+'\n'+object.content)!==release.commitment)return res.sendStatus(409);
     if(Number(s.expires)<=Date.now()||!await db.one("SELECT id FROM private_subscriptions WHERE id=? AND state='active'",[id])||
       !await licensedRoot(db,s)||!await db.one(`SELECT d.id FROM datasets d WHERE d.id=? AND ${unpaused}`,[version]))return res.sendStatus(403);
+    const document=JSON.parse(release.document);
+    if(!withinRetention(document.report,Date.now()))return res.sendStatus(404);
+    if(document.report.snapshot){
+      const content=projectRefreshSnapshot(object.content,JSON.parse(s.criteria).fields);
+      if(hash(content)!==document.report.snapshot.digest)return res.sendStatus(409);
+      return res.attachment(`data-loom-${version}-snapshot.json`).json({id:version,content,
+        subscription:id,license:s.terms,receipt:document});
+    }
     res.attachment(`data-loom-${version}.json`).json({id:version,content:object.content,
       commitment:release.commitment,verificationSalt:object.salt,license:`Subscription download for this dataset version. The following license restrictions apply: ${s.terms}`,subscription:id,expires:Number(s.expires)});
   });

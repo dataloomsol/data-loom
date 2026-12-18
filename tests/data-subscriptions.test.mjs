@@ -9,18 +9,18 @@ import {openDb} from '../backend/db.mjs';
 import {installDataSubscriptions} from '../backend/data-subscriptions.mjs';
 import {hash} from '../backend/security.mjs';
 
-test('only accepted, passing releases are downloadable by the licensed buyer',async t=>{
+for(const refresh of [false,true]) test(refresh?'refresh grants bind projected snapshots and enforce release cadence':'only accepted, passing releases are downloadable by the licensed buyer',async t=>{
   const dir=await mkdtemp('/tmp/loom-subscriptions-');
   const db=await openDb({DATA_DIR:dir});
   const app=express();
   app.use(express.json());
-  const root=randomUUID(),pass=randomUUID(),fail=randomUUID();
+  const root=randomUUID(),pass=randomUUID(),fail=randomUUID(),next=randomUUID();
   const owner=bs58.encode(Buffer.alloc(32,1)),buyer=bs58.encode(Buffer.alloc(32,2));
   const other=bs58.encode(Buffer.alloc(32,3)),salt='test-salt';
-  const records=new Map([[pass,[{time:new Date().toISOString(),qty:5}]],
+  const records=new Map([[pass,[{time:new Date().toISOString(),qty:5,secret:'private'}]],[next,[{time:new Date().toISOString(),qty:6}]],
     [fail,[{time:'2020-01-01T00:00:00Z',qty:'bad'}]]]);
   const rootCommitment=hash('root');
-  for(const id of [root,pass,fail]){
+  for(const id of [root,pass,fail,next]){
     const commitment=id===root?rootCommitment:hash(salt+'\n'+JSON.stringify(records.get(id)));
     const analysis=id===root?{}:{lineage:{parentId:root,parentCommitment:rootCommitment}};
     await db.query('INSERT INTO datasets VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -44,7 +44,7 @@ test('only accepted, passing releases are downloadable by the licensed buyer',as
   const get=(path,wallet)=>fetch(base+path,{headers:{'x-wallet':wallet}});
   const post=(path,wallet,body)=>fetch(base+path,{method:'POST',
     headers:{'x-wallet':wallet,'content-type':'application/json'},body:JSON.stringify(body)});
-  const criteria={minRows:1,timestampField:'time',maxAgeHours:24,fields:[{name:'qty',type:'number'}]};
+  const criteria={minRows:1,timestampField:'time',maxAgeHours:24,fields:[{name:'qty',type:'number'}],...(refresh?{refresh:{intervalHours:1,retentionDays:1}}:{})};
   const offer={root,criteria,buyer,expires:Date.now()+60000,consent:true};
   assert.equal((await post('',owner,{...offer,buyer:other})).status,403);
   const created=await post('',owner,offer);
@@ -67,7 +67,15 @@ test('only accepted, passing releases are downloadable by the licensed buyer',as
   const download=version=>path+'/releases/'+version+'/download';
   assert.equal((await get(download(fail),buyer)).status,404);
   assert.equal((await get(download(pass),other)).status,403);
-  assert.equal((await get(download(pass),buyer)).status,200);
+  const response=await get(download(pass),buyer);
+  assert.equal(response.status,200);
+  if(refresh){
+    const snapshot=await response.json();
+    assert.deepEqual(JSON.parse(snapshot.content),[{qty:5}]);
+    assert.equal(hash(snapshot.content),proof.report.snapshot.digest);
+    assert.equal(proof.report.snapshot.availableUntil,offer.expires);
+    assert.equal((await release(next)).status,409);
+  }
   const buyerReport=await (await get(path+'/releases',buyer)).json();
   assert.deepEqual(buyerReport.releases.map(r=>r.version),[pass]);
   await db.query('INSERT INTO consent_state VALUES(?,?,?)',[pass,1,Date.now()]);
