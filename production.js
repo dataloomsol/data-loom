@@ -363,7 +363,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     picker.scrollIntoView({block:'center'});
     picker.focus({preventScroll:true});
   }});
-  initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account}),connectWallet:walletChoice});
+  initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity:()=>identity,walletState:()=>({wallet,account}),connectWallet:walletChoice,paymentWallet});
   initLicenseExchange({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initDataBundles({api,requireIdentity,escape,identity:()=>identity,paymentWallet});
   initBakeOffs({api,requireIdentity,escape,identity:()=>identity,paymentWallet});

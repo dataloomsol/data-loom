@@ -1,4 +1,5 @@
-export function initDataSubscriptions({panel,api,requireIdentity,identity}) {
+import {renderCorrectionBounties} from './correction-bounties.js';
+export function initDataSubscriptions({panel,api,requireIdentity,identity,paymentWallet}) {
   const base='/api/data-subscriptions';
   const section=document.createElement('section');
   section.hidden=true;
@@ -118,12 +119,14 @@ export function initDataSubscriptions({panel,api,requireIdentity,identity}) {
     run(event.submitter,async()=>{
       if(action==='view'){
         const {subscription:s,releases}=await api(path+'/releases');
+        const bounties=s.criteria.refresh?await api(path+'/correction-bounties'):[];
         return ()=>{
           status.textContent=`${s.state} · Expires ${new Date(s.expires).toLocaleString()} · Root ${s.root}`;
           const terms=document.createElement('pre');
           terms.textContent=JSON.stringify({criteria:s.criteria,license:s.terms},null,2);
           results.append(terms);
           releases.forEach(report);
+          if(s.criteria.refresh)renderCorrectionBounties(results,{subscription:s,bounties,path,api,identity,paymentWallet,run});
         };
       }
       if(action==='release'){

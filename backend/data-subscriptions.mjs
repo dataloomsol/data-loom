@@ -1,3 +1,4 @@
+import {installCorrectionBounties} from './correction-bounties.mjs';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {hash,validWallet} from './security.mjs';
@@ -53,7 +54,7 @@ function withinRetention(report,now) {
   return !report.snapshot || now < report.snapshot.availableUntil;
 }
 
-export async function installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',protectedRuntime,attestationClient}) {
+export async function installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost=env.CONFIDENTIAL_READY==='true',protectedRuntime,attestationClient,payments}) {
   const enabled=Boolean(protectedRuntime&&approvedHost&&attestationClient);
   app.get(base+'/status',(_req,res)=>res.json({enabled,maxRows}));
   await db.query(`CREATE TABLE IF NOT EXISTS private_subscriptions (
@@ -77,6 +78,20 @@ export async function installDataSubscriptions(app,{db,storage,authenticated,env
     WHERE d.id=? AND d.owner=? AND d.commitment=? AND d.state NOT IN ('exclusive','subscription','auction')
       AND l.buyer=? AND l.terms=? AND ${unpaused} LIMIT 1`,[s.root,s.owner,s.commitment,s.buyer,s.terms]);
   const noStore=(_req,res,next)=>{res.set('Cache-Control','no-store');next();};
+  const snapshot=async(s,version)=>{
+    const release=await db.one(`SELECT r.document,r.commitment,r.created FROM private_subscription_releases r
+      JOIN datasets d ON d.id=r.version AND d.commitment=r.commitment
+      WHERE r.subscription=? AND r.version=? AND r.passed=1 AND d.state='subscription' AND ${unpaused}`,[s.id,version]);
+    if(!release)return null;
+    const {report}=JSON.parse(release.document);
+    if(!report.snapshot||!withinRetention(report,Date.now()))return null;
+    const object=await storage.get(version);
+    if(!object?.salt||hash(object.salt+'\n'+object.content)!==release.commitment)return null;
+    const content=projectRefreshSnapshot(object.content,JSON.parse(s.criteria).fields);
+    if(hash(content)!==report.snapshot.digest)return null;
+    return {rows:JSON.parse(content),digest:report.snapshot.digest,checkedAt:Number(release.created)};
+  };
+  await installCorrectionBounties(app,{db,authenticated,noStore,find,licensedRoot,snapshot,attestationClient,env,payments});
   app.post(base,authenticated,noStore,async(req,res)=>{
     const {root,buyer,expires,criteria}=formOffer.parse(req.body);
     const now=Date.now();

@@ -21,7 +21,7 @@ import {initEvidencePacks} from './evidence-packs.js';
 import {initAgentRooms} from './agent-rooms.js';
 import {initDataRequests} from './data-requests.js';
 import {initAgentBatches} from './agent-batches.js';
-export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity,walletState,connectWallet}){
+export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,identity,walletState,connectWallet,paymentWallet}){
  const el=id=>document.getElementById(id);
  const panel=el('agent-tools'),feedback=el('agent-feedback'),account=el('agent-account');
  const create=el('agent-create'),keyBox=el('agent-key-box'),key=el('agent-key'),result=el('agent-call-result');
@@ -41,9 +41,9 @@ export function initAgentTools({api,requireIdentity,escape,money,beginPurchase,i
  const sealedRules=initSealedRules({panel,api,requireIdentity,identity});
  const inferenceReplay=initInferenceReplay({panel,api,requireIdentity,identity});
  const whatIfInference=initWhatIfInference({panel,api,requireIdentity,identity});
- const inferenceWorkflows=initInferenceWorkflows({panel,api,requireIdentity,identity,walletState,connectWallet});
- const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity,walletState,connectWallet});
- const subscriptions=initDataSubscriptions({panel,api,requireIdentity,identity});
+ const inferenceWorkflows=initInferenceWorkflows({panel,api,requireIdentity,identity,walletState,connectWallet,paymentWallet});
+ const cleanRoom=initCleanRoom({panel,api,requireIdentity,identity,walletState,connectWallet,paymentWallet});
+ const subscriptions=initDataSubscriptions({panel,api,requireIdentity,identity,paymentWallet});
  const delivery=initDataDelivery({panel,api,requireIdentity,identity});
  const byom=initByom({panel,api,requireIdentity,identity});
  const builder=initBenchmarkBuilder({panel,api,requireIdentity,identity,escape});
