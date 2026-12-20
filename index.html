@@ -71,7 +71,16 @@
 </div>
 </section>
 <section id="library" class="view" hidden><div class="view-heading"><p class="eyebrow">04 / YOUR ARCHIVE</p><h2>The work you choose to keep.</h2><p>Your imported conversations and reviewed drafts, held locally for this session.</p></div><div id="library-list"></div><div class="settlement"><div><p class="eyebrow">DATASET MARKETPLACE</p><h3>USDC on Solana.</h3><p>Buy published datasets with mainnet USDC. Verified purchases unlock licensed downloads; payments split 70% to the contributor and 30% to the platform.</p></div><button data-view="marketplace">Open marketplace ↗</button></div></section>
-<section id="marketplace" class="view" hidden><div class="view-heading"><p class="eyebrow">06 / LICENSED DATA MARKETPLACE</p><h2>Useful data.<br>Explicit permission.</h2><p>Buy a license to a contributor-approved dataset. Purchases settle in USDC on Solana mainnet when payments are enabled.</p></div><section id="license-exchange" class="account-record">
+<section id="marketplace" class="view" hidden><div class="view-heading"><p class="eyebrow">06 / LICENSED DATA MARKETPLACE</p><h2>Useful data.<br>Explicit permission.</h2><p>Buy a license to a contributor-approved dataset. Purchases settle in USDC on Solana mainnet when payments are enabled.</p></div><section class="account-record">
+<h3>Private Data Credit</h3>
+<p>Offer existing paid evaluation buyers a credit toward licensing the same dataset version.</p>
+<form id="data-credit-form">
+<label>Dataset ID<input name="dataset" required></label>
+<label>Maximum credit (USDC)<input name="amount" type="number" min="0" max="1000" step="0.000001" required></label>
+<label>Offer expiry<input name="expires" type="datetime-local" required></label>
+<button>Save credit offer</button>
+</form><p id="data-credit-status" role="status"></p>
+</section><section id="license-exchange" class="account-record">
 <h3>Private Data License Exchange</h3>
 <p>Transfer an eligible license to a named buyer with the contributor’s approval.</p>
 <p data-exchange-status role="status"></p>
