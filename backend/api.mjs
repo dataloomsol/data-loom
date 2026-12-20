@@ -1,3 +1,4 @@
+import {installSealedDataOptions} from './sealed-data-options.mjs';
 import {installDataCredit} from './data-credit.mjs';
 import {installLicenseExchange} from './license-exchange.mjs';
 import {installDataBundles} from './data-bundles.mjs';
@@ -108,6 +109,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  const duplicate=await db.one('SELECT id FROM datasets WHERE owner=? AND fingerprint=?',[req.wallet,analysis.fingerprint]);if(duplicate)return res.status(409).json({error:'You already saved this dataset version',id:duplicate.id});const id=randomUUID(),salt=randomBytes(32).toString('hex'),commitment=hash(salt+'\n'+data.content),created=Date.now();const objectKey=await storage.put(id,{content:data.content,salt,license:data.license,owner:req.wallet});try{await db.query('INSERT INTO datasets(id,owner,title,category,description,preview,object_key,commitment,fingerprint,price,license,state,created,analysis) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[id,req.wallet,data.title,data.category,data.description,data.preview,objectKey,commitment,analysis.fingerprint,data.price,data.license,'draft',created,JSON.stringify(analysis)])}catch(e){await storage.remove(id);throw e}await audit(req.wallet,'consent-and-save',id);res.status(201).json(metadata(await db.one('SELECT * FROM datasets WHERE id=?',[id])))}
  app.post('/api/datasets',authenticated,(req,res)=>saveDataset(req,res,req.body));
  installSealedUploads(app,{enabled:sealedUploads,authenticated,attestationClient,saveDataset});
+ await installSealedDataOptions(app,{db,storage,env,approvedHost,payments,authenticated,attestationClient});
  await installDataCommissions(app,{db,storage,env,approvedHost,payments,authenticated,attestationClient,missions});
  installQuantumInference(app,{env,protectedRuntime,approvedHost,authenticated,attestationClient});
  installPrivateCircuitTracing(app,{env,approvedHost,authenticated,attestationClient});

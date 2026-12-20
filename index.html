@@ -264,6 +264,26 @@
   <p role="status"></p>
   <div data-bonuses></div>
 </section>
+<section id="sealed-data-options" class="contribution-panel" hidden>
+  <h3>Sealed Data Options</h3>
+  <p data-option-terms></p>
+  <form>
+    <label>Buyer wallet <input name="buyer" required maxlength="44"></label>
+    <label>Offer title <input name="title" required minlength="3" maxlength="120"></label>
+    <label>Option fee in USDC <input name="fee" type="number" required min="0.01" max="1000" step="0.000001"></label>
+    <label>Locked license price in USDC <input name="price" type="number" required min="0.01" max="1000" step="0.000001"></label>
+    <label>Reserve by <input name="reserveBy" type="datetime-local" required></label>
+    <label>Exercise by <input name="exerciseBy" type="datetime-local" required></label>
+    <label>Record ID field <input name="recordIdField" required maxlength="100" placeholder="id"></label>
+    <label>Coverage category field <input name="categoryField" required maxlength="100" placeholder="region"></label>
+    <label>Required coverage (JSON) <textarea name="quotas" required placeholder='[{"category":"West","minimum":50}]'></textarea></label>
+    <label class="consent"><input type="checkbox" required> I agree to these option and license terms.</label>
+    <button type="submit">Offer to buyer</button>
+  </form>
+  <p role="status"></p>
+  <div data-options-refresh></div>
+  <div data-options-list></div>
+</section>
 <section id="data-commissions" class="contribution-panel" hidden>
   <h3>Private Data Commissions</h3>
   <p data-commission-terms></p>

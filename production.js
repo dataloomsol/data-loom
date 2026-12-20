@@ -1,3 +1,4 @@
+import {initSealedDataOptions} from './sealed-data-options.js';
 import {initLicenseExchange} from './license-exchange.js';
 import {initDataBundles} from './data-bundles.js';
 import {initDataMissions} from './data-missions.js';
@@ -357,6 +358,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
       return bs58.encode(result.signature);
     }};
   }
+  initSealedDataOptions({api,identity:()=>identity,paymentWallet});
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
   initQuantumInference({api,identity:()=>identity});
