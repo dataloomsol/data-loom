@@ -1,6 +1,8 @@
 import {spawn} from 'node:child_process';
 
 // The Stable gateway offers Phala model sessions with hardware-proven accelerator coverage.
+// Stable gateway measurement is supplied by the production release.
+// Its Ethereum app identity and KMS root match the verified Stable 2026-12-19 release.
 const pin=process.env.PHALA_ACCEPT_COMPOSE;
 const proxyEnv={...process.env,PHALA_PROXY_URL:'http://127.0.0.1:4180/v1',PHALA_PROXY_CONTROL_URL:'http://127.0.0.1:4183'};
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -26,7 +28,7 @@ async function waitForProxy(){
   return false;
  }
  while(!stopping){
-  proxy=spawn(process.execPath,['deploy/pap/node_modules/private-ai-proxy/bin/private-ai-proxy.cjs','serve','https://inference.phala.com','--listen','127.0.0.1:4180','--control','127.0.0.1:4183','--accept-compose',pin,'--accept-subject','app-id:0x89c51ab856bee41efe78c40309a4deb277a02a0f','--accept-dstack-kms-root-public-key','02a335aea3df11d46ae0a373d3f26fbd1d208572ecc87e630e618dac693b7af721','--require-claim','tee_attested=hardware_proven','--require-claim','tcb_up_to_date=hardware_proven','--require-claim','no_unattested_accelerators=hardware_proven','--require-claim','os_known_good=verifier_derived','--json-events'],{stdio:['ignore','pipe','pipe'],env:process.env});
+  proxy=spawn(process.execPath,['deploy/pap/node_modules/private-ai-proxy/bin/private-ai-proxy.cjs','serve','https://inference.phala.com','--listen','127.0.0.1:4180','--control','127.0.0.1:4183','--accept-compose',pin,'--accept-subject','app-id:0x6d86f66284694c6aa0db98edcf538248aeb3f10f','--accept-dstack-kms-root-public-key','026f8ca0d039b0b110583a126420fbc738c5bea4870175a2247f8ea22044635bee','--require-claim','tee_attested=hardware_proven','--require-claim','tcb_up_to_date=hardware_proven','--require-claim','no_unattested_accelerators=hardware_proven','--require-claim','os_known_good=verifier_derived','--json-events'],{stdio:['ignore','pipe','pipe'],env:process.env});
   const child=proxy;
   let exited=false;
   child.stdout.resume();
