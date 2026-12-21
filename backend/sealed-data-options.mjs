@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {assessCommission} from './data-commissions.mjs';
 import {hash, validWallet} from './security.mjs';
 import {installSealedEndpoint} from './sealed-uploads.mjs';
-import {buildPayment, checkMainnet, rpcClient, verifyPayment} from './settlement.mjs';
+import {buildPayment, canReplaceQuote, rpcClient, verifyPayment} from './settlement.mjs';
 
 const base = '/api/sealed-data-options';
 const purpose = 'dataloom-data-option-delivery-xwing-v1';
@@ -28,25 +28,6 @@ const checkout = z.strictObject({accept:z.literal(true),version:z.union([z.liter
 const proof = z.strictObject({signature:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/)});
 const phase = z.enum(['reserve','exercise']);
 const digestDelivery = (id,salt,records) => hash(JSON.stringify([id,salt,records]));
-
-async function canReplaceQuote(rpc, quote, buyer) {
-  await checkMainnet(rpc);
-  if (!Number.isSafeInteger(quote.quoteSlot) || !Number.isSafeInteger(quote.lastValidBlockHeight) ||
-      await rpc('getBlockHeight',[{commitment:'finalized'}]) <= quote.lastValidBlockHeight ||
-      await rpc('getFirstAvailableBlock') > quote.quoteSlot) return false;
-  let before;
-  for (let page=0;page<10;page++) {
-    const history=await rpc('getSignaturesForAddress',[buyer,{commitment:'finalized',limit:100,before}]);
-    for (const entry of history) {
-      if (entry.slot < quote.quoteSlot) return true;
-      // A finalized success with this unique memo needs signature recovery, never another charge.
-      if (!entry.err && entry.memo?.includes('DataLoom:v1:'+quote.reference+':')) return false;
-    }
-    if (history.length<100) return true;
-    before=history.at(-1).signature;
-  }
-  return false;
-}
 
 export async function installSealedDataOptions(app,{
   db,storage,env,approvedHost,attestationClient,payments,authenticated,

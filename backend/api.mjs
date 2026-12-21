@@ -1,3 +1,4 @@
+import {installModelOutputRoyalties} from './model-output-royalties.mjs';
 import {installSealedDataOptions} from './sealed-data-options.mjs';
 import {installDataCredit} from './data-credit.mjs';
 import {installLicenseExchange} from './license-exchange.mjs';
@@ -53,6 +54,7 @@ function publicAnalysis(row) {
 export async function installApi(app,{db,storage,env,protectedRuntime=false,approvedHost=false,attestationClient,hostAppId}){const origin=env.APP_ORIGIN||'http://127.0.0.1:9200',platform=env.PLATFORM_WALLET||'',listings=env.ENABLE_LISTINGS==='true',payments=env.ENABLE_PAYMENTS==='true'&&listings&&validWallet(platform)&&!!env.SOLANA_RPC_URL;
  const sealedUploads=env.ENABLE_SEALED_UPLOADS==='true'&&approvedHost&&Boolean(attestationClient);
  const authenticated=installAuth(app,db,origin);installNito(app,{env,authenticated});await installBounties(app,{db,storage,env,authenticated,payments});await installQueryMarket(app,{db,storage,env,authenticated,protectedRuntime});await installBlindTrials(app,{db,storage,env,authenticated});await installAgentTools(app,{db,storage,env,authenticated});installConsentLedger(app,{db,authenticated,licenses:LICENSES,bountyTerms:BOUNTY_TERMS,gapTerms:GAP_BOUNTY_TERMS});const audit=async(wallet,action,resource)=>db.query('INSERT INTO audit(id,wallet,action,resource,created) VALUES(?,?,?,?,?)',[randomUUID(),wallet,action,resource,Date.now()]);
+ await installModelOutputRoyalties(app,{db,storage,env,approvedHost,protectedRuntime,payments,authenticated});
  const dataRoyalties=await installDataRoyalties(app,{db,authenticated});
  await installBenchmarkBuilder(app,{db,storage,authenticated});
  await installByom(app,{db,storage,authenticated,env,approvedHost,attestationClient});

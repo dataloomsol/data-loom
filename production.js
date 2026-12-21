@@ -1,3 +1,4 @@
+import {initModelOutputRoyalties} from './model-output-royalties.js';
 import {initSealedDataOptions} from './sealed-data-options.js';
 import {initLicenseExchange} from './license-exchange.js';
 import {initDataBundles} from './data-bundles.js';
@@ -358,6 +359,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
       return bs58.encode(result.signature);
     }};
   }
+  initModelOutputRoyalties({api,identity:()=>identity,paymentWallet});
   initSealedDataOptions({api,identity:()=>identity,paymentWallet});
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
