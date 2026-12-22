@@ -264,6 +264,21 @@
   <p role="status"></p>
   <div data-bonuses></div>
 </section>
+<section id="open-weight-runs" class="contribution-panel" hidden>
+  <h3>Bring Your Own Open-Weight Model</h3>
+  <p data-open-weight-status></p>
+  <form>
+    <label>Approved model <select name="model" required></select></label>
+    <label>Response policy <select name="policy" required></select></label>
+    <label>Up to three licensed dataset version IDs <textarea name="datasets" required maxlength="120"></textarea></label>
+    <label class="consent"><input type="checkbox" required> Request contributor approval for this model and policy.</label>
+    <button type="submit">Request approval</button>
+  </form>
+  <p role="status"></p>
+  <div data-open-weight-refresh></div>
+  <div data-open-weight-jobs></div>
+  <pre class="server-answer" aria-live="polite"></pre>
+</section>
 <section id="model-output-royalties" class="contribution-panel" hidden>
   <h3>Private Data Royalty for Model Outputs</h3>
   <p data-model-terms></p>

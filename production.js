@@ -1,3 +1,4 @@
+import {initOpenWeightRuns} from './open-weight-runs.js';
 import {initModelOutputRoyalties} from './model-output-royalties.js';
 import {initSealedDataOptions} from './sealed-data-options.js';
 import {initLicenseExchange} from './license-exchange.js';
@@ -360,6 +361,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
     }};
   }
   initModelOutputRoyalties({api,identity:()=>identity,paymentWallet});
+  initOpenWeightRuns({api,identity:()=>identity});
   initSealedDataOptions({api,identity:()=>identity,paymentWallet});
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
