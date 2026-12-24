@@ -1,17 +1,35 @@
 import {z} from 'zod';
-import {inferenceProtocol} from '../sealed-upload-crypto.mjs';
+import {inferenceProtocol, uncensoredInferenceProtocol} from '../sealed-upload-crypto.mjs';
 import {verifiedCompletion} from './phala-inference.mjs';
 import {installSealedEndpoint} from './sealed-uploads.mjs';
 
-const base = '/api/quantum-inference';
-const input = z.strictObject({prompt: z.string().trim().min(1).max(2000), consent: z.literal(true)});
+export function installPrivateUncensoredInference(app, options) {
+  const {env} = options;
+  const models = [...new Set((env.PRIVATE_UNCENSORED_INFERENCE_MODELS || '').split(',')
+    .map(value => value.trim()).filter(value => /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(value)))];
+  installPrivateInference(app, options, {
+    base: '/api/private-uncensored-inference', purpose: uncensoredInferenceProtocol, models,
+    enabled: env.ENABLE_PRIVATE_UNCENSORED_INFERENCE === 'true' && models.length > 0,
+    walletList: env.PRIVATE_UNCENSORED_INFERENCE_WALLETS
+  });
+}
 
-export function installQuantumInference(app, {
+export function installQuantumInference(app, options) {
+  installPrivateInference(app, options, {
+    base: '/api/quantum-inference', purpose: inferenceProtocol,
+    enabled: options.env.ENABLE_QUANTUM_INFERENCE === 'true',
+    walletList: options.env.QUANTUM_INFERENCE_WALLETS
+  });
+}
+
+function installPrivateInference(app, {
   env, protectedRuntime, approvedHost, attestationClient, authenticated,
   complete = verifiedCompletion, collateralForQuote
-}) {
-  const wallets = new Set((env.QUANTUM_INFERENCE_WALLETS || '').split(',').map(value => value.trim()).filter(Boolean));
-  const enabled = env.ENABLE_QUANTUM_INFERENCE === 'true' && protectedRuntime && approvedHost &&
+}, {base, purpose, enabled: configured, walletList, models}) {
+  const input = z.strictObject({prompt: z.string().trim().min(1).max(2000), consent: z.literal(true),
+    ...(models?.length ? {model: z.enum(models)} : {})});
+  const wallets = new Set((walletList || '').split(',').map(value => value.trim()).filter(Boolean));
+  const enabled = configured && protectedRuntime && approvedHost &&
     Boolean(attestationClient && env.CONFIDENTIAL_READY === 'true' && env.PHALA_STARTUP_RECEIPT && wallets.size);
   let running = false;
   const authorized = (req, res, next) => authenticated(req, res, () => {
@@ -20,18 +38,19 @@ export function installQuantumInference(app, {
   });
 
   app.get(base + '/status', authenticated, (req, res) => {
-    res.set('Cache-Control', 'no-store').json({enabled: enabled && wallets.has(req.wallet), protocol: inferenceProtocol});
+    res.set('Cache-Control', 'no-store').json({enabled: enabled && wallets.has(req.wallet), protocol: purpose, ...(models && {models: enabled && wallets.has(req.wallet) ? models : []})});
   });
   installSealedEndpoint(app, {
     base, enabled, authenticated: authorized, attestationClient, collateralForQuote,
-    purpose: inferenceProtocol, plaintextLimit: 8192, encryptedResponse: true,
+    purpose, plaintextLimit: 8192, encryptedResponse: true,
     async accept(req, res, body, _descriptor, sealResponse) {
-      const {prompt} = input.parse(body);
+      const {prompt, model} = input.parse(body);
       if (running) return res.status(429).json({error: 'A sealed inference request is already running.'});
       running = true;
       try {
-        const {answer, evidence} = await complete({env, messages: [{role: 'user', content: prompt}]});
-        return res.set('Cache-Control', 'no-store').json(await sealResponse({answer, evidence}));
+        const {answer, evidence} = await complete({env, ...(model && {model}), messages: [{role: 'user', content: prompt}]});
+        if (evidence?.provider !== 'phala' || !evidence.receiptId) throw Error('Missing verified Phala evidence');
+        return res.set('Cache-Control', 'no-store').json(await sealResponse({answer, evidence, ...(model && {model})}));
       } catch {
         return res.status(503).json({error: 'A verified encrypted answer was unavailable.'});
       } finally {

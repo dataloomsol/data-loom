@@ -366,6 +366,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
   initQuantumInference({api,identity:()=>identity});
+  initQuantumInference({api,identity:()=>identity,panelId:'private-uncensored-inference',base:'/api/private-uncensored-inference'});
   initPrivateCircuitTracing({api,requireIdentity,identity:()=>identity});
   initPrivateDataRouter({api,identity:()=>identity,requireIdentity,money,openCheckout:next=>{
     routedQuery=next;

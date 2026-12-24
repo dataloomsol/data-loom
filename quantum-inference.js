@@ -1,5 +1,5 @@
-export function initQuantumInference({api, identity}) {
-  const panel = document.querySelector('#quantum-inference');
+export function initQuantumInference({api, identity, panelId = 'quantum-inference', base = '/api/quantum-inference'}) {
+  const panel = document.getElementById(panelId);
   const form = panel.querySelector('form');
   const prompt = form.querySelector('textarea');
   const pinsFile = form.querySelector('input[type=file]');
@@ -7,7 +7,7 @@ export function initQuantumInference({api, identity}) {
   const submit = form.querySelector('button');
   const status = panel.querySelector('[role=status]');
   const answer = panel.querySelector('[data-answer]');
-  const base = '/api/quantum-inference';
+  const model = form.querySelector('select');
   let generation = 0;
 
   async function refresh() {
@@ -17,7 +17,12 @@ export function initQuantumInference({api, identity}) {
     form.reset();
     if (!identity()) return;
     const state = await api(base + '/status').catch(() => null);
-    if (current === generation) panel.hidden = state?.enabled !== true;
+    if (current !== generation || state?.enabled !== true) return;
+    if (model) {
+      if (!state.models?.length) return;
+      model.replaceChildren(...state.models.map(value => new Option(value, value)));
+    }
+    panel.hidden = false;
   }
 
   document.addEventListener('loom-identity-change', refresh);
@@ -32,13 +37,13 @@ export function initQuantumInference({api, identity}) {
     try {
       const file = pinsFile.files[0];
       if (!file || file.size > 4096) throw Error('Choose the independently verified measurement file.');
-      const [{parseUploadPins, submitSealed}, {inferenceProtocol}] = await Promise.all([
+      const [{parseUploadPins, submitSealed}, {inferenceProtocol, uncensoredInferenceProtocol}] = await Promise.all([
         import('./sealed-upload-client.mjs'), import('./sealed-upload-crypto.mjs')
       ]);
       const pins = parseUploadPins(await file.text());
       if (current !== generation) return;
-      const result = await submitSealed(api, wallet, pins, {prompt: prompt.value, consent: true}, {
-        base, purpose: inferenceProtocol, plaintextLimit: 8192, encryptedResponse: true
+      const result = await submitSealed(api, wallet, pins, {prompt: prompt.value, consent: true, ...(model && {model: model.value})}, {
+        base, purpose: model ? uncensoredInferenceProtocol : inferenceProtocol, plaintextLimit: 8192, encryptedResponse: true
       });
       if (current !== generation) return;
       answer.textContent = result.answer;
