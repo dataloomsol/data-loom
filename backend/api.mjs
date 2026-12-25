@@ -8,7 +8,7 @@ import {installDataMissions} from './data-missions.mjs';
 import {installDataSwaps} from './data-swaps.mjs';
 import {installDataRoyalties} from './data-royalties.mjs';
 import {installDataCommissions} from './data-commissions.mjs';
-import {installPrivateUncensoredInference, installQuantumInference} from './quantum-inference.mjs';
+import {installPrivateUncensoredInference, installQuantumInference, installSensitivityRouting} from './quantum-inference.mjs';
 import {installPrivateCircuitTracing} from './private-circuit-tracing.mjs';
 import {installSealedUploads} from './sealed-uploads.mjs';
 import {installSealedRules} from './sealed-rules.mjs';
@@ -117,6 +117,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  await installDataCommissions(app,{db,storage,env,approvedHost,payments,authenticated,attestationClient,missions});
  installQuantumInference(app,{env,protectedRuntime,approvedHost,authenticated,attestationClient});
  installPrivateUncensoredInference(app,{env,protectedRuntime,approvedHost,authenticated,attestationClient});
+ installSensitivityRouting(app,{env,protectedRuntime,approvedHost,authenticated,attestationClient});
  installPrivateCircuitTracing(app,{env,approvedHost,authenticated,attestationClient});
  app.post('/api/datasets/:id/publish',authenticated,async(req,res)=>{if(!listings)return res.status(503).json({error:'Public listings have not been enabled'});const id=uuid.parse(req.params.id);const d=await db.one('SELECT * FROM datasets WHERE id=? AND owner=?',[id,req.wallet]);if(!d)return res.status(404).json({error:'Dataset not found'});if(await db.one('SELECT dataset FROM trial_policies WHERE dataset=? AND enabled=1',[id]))return res.status(409).json({error:'Disable blind benchmark access before publishing a downloadable answer key'});await storage.get(id);const updated=await db.one("UPDATE datasets SET state='published' WHERE id=? AND owner=? AND state NOT IN ('auction','exclusive','subscription') AND NOT EXISTS (SELECT 1 FROM data_recalls r WHERE r.dataset=datasets.id) AND NOT EXISTS (SELECT 1 FROM data_royalties r WHERE r.derivative=datasets.id AND r.approved=0) RETURNING id",[id,req.wallet]);if(!updated)return res.status(409).json({error:"This version was recalled, is reserved, or has pending royalty approvals."});await audit(req.wallet,'publish',id);res.json({ok:true})});
  app.post('/api/datasets/:id/unpublish',authenticated,async(req,res)=>{const id=uuid.parse(req.params.id);const result=await db.query("UPDATE datasets SET state='draft' WHERE id=? AND owner=? AND state NOT IN ('auction','exclusive','subscription') RETURNING id",[id,req.wallet]);if(!result.rows.length)return res.status(404).json({error:'Dataset not found'});await audit(req.wallet,'stop-future-sales',id);res.json({ok:true,note:'Existing paid licenses and already prepared purchase transactions remain valid.'})});

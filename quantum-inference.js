@@ -7,7 +7,8 @@ export function initQuantumInference({api, identity, panelId = 'quantum-inferenc
   const submit = form.querySelector('button');
   const status = panel.querySelector('[role=status]');
   const answer = panel.querySelector('[data-answer]');
-  const model = form.querySelector('select');
+  const model = form.querySelector('select:not([name=sensitivity])');
+  const sensitivity = form.elements.namedItem('sensitivity');
   let generation = 0;
 
   async function refresh() {
@@ -37,17 +38,18 @@ export function initQuantumInference({api, identity, panelId = 'quantum-inferenc
     try {
       const file = pinsFile.files[0];
       if (!file || file.size > 4096) throw Error('Choose the independently verified measurement file.');
-      const [{parseUploadPins, submitSealed}, {inferenceProtocol, uncensoredInferenceProtocol}] = await Promise.all([
+      const [{parseUploadPins, submitSealed}, {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol}] = await Promise.all([
         import('./sealed-upload-client.mjs'), import('./sealed-upload-crypto.mjs')
       ]);
       const pins = parseUploadPins(await file.text());
       if (current !== generation) return;
-      const result = await submitSealed(api, wallet, pins, {prompt: prompt.value, consent: true, ...(model && {model: model.value})}, {
-        base, purpose: model ? uncensoredInferenceProtocol : inferenceProtocol, plaintextLimit: 8192, encryptedResponse: true
+      const result = await submitSealed(api, wallet, pins, {prompt: prompt.value, consent: true, ...(model && {model: model.value}), ...(sensitivity && {sensitivity: sensitivity.value})}, {
+        base, purpose: sensitivity ? sensitivityRoutingProtocol : model ? uncensoredInferenceProtocol : inferenceProtocol, plaintextLimit: 8192, encryptedResponse: true
       });
       if (current !== generation) return;
       answer.textContent = result.answer;
-      status.textContent = 'Verified Phala receipt ' + result.evidence.receiptId;
+      status.textContent = 'Verified Phala receipt ' + result.evidence.receiptId +
+        (result.routing ? ' · ' + result.routing.model + ' · ' + result.routing.rule : '');
       prompt.value = '';
       consent.checked = false;
     } catch (error) {

@@ -367,6 +367,19 @@
   </form>
   <p data-answer></p>
 </section>
+<section id="private-model-routing" class="contribution-panel" hidden>
+  <h3>Private Model Routing by Sensitivity</h3>
+  <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
+  <form>
+    <label>Data sensitivity<select name="sensitivity" required><option value="uncertain">Not sure</option><option value="routine">Routine, no sensitive records</option><option value="customer-records">Customer records</option><option value="restricted">Restricted data</option></select></label>
+    <label>Private prompt<textarea maxlength="2000" required></textarea></label>
+    <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+    <label class="consent"><input type="checkbox" required> Allow the protected host and Phala’s verified inference runtime to process this prompt.</label>
+    <button class="primary" type="submit">Run sealed inference ↗</button>
+    <p class="account-note" role="status"></p>
+  </form>
+  <p data-answer></p>
+</section>
 <section id="private-circuit-tracing" class="contribution-panel" hidden>
   <h3>Private Circuit Tracing</h3>
   <p class="account-note">Trace up to three continuation tokens with Gemma 2 2B IT. The report contains up to five ranked model features and an attestation. <a href="/tools/private-circuit-tracing.md">How tracing works ↗</a></p>

@@ -1,6 +1,7 @@
 import {z} from 'zod';
-import {inferenceProtocol, uncensoredInferenceProtocol} from '../sealed-upload-crypto.mjs';
+import {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol} from '../sealed-upload-crypto.mjs';
 import {verifiedCompletion} from './phala-inference.mjs';
+import {selectSensitivityRoute, sensitivityInput} from './sensitivity-routing.mjs';
 import {installSealedEndpoint} from './sealed-uploads.mjs';
 
 export function installPrivateUncensoredInference(app, options) {
@@ -11,6 +12,20 @@ export function installPrivateUncensoredInference(app, options) {
     base: '/api/private-uncensored-inference', purpose: uncensoredInferenceProtocol, models,
     enabled: env.ENABLE_PRIVATE_UNCENSORED_INFERENCE === 'true' && models.length > 0,
     walletList: env.PRIVATE_UNCENSORED_INFERENCE_WALLETS
+  });
+}
+
+export function installSensitivityRouting(app, options) {
+  const {env} = options;
+  const modelId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/);
+  const policy = z.object({routine: modelId, sensitive: modelId}).safeParse({
+    routine: env.SENSITIVITY_ROUTING_ROUTINE_MODEL,
+    sensitive: env.SENSITIVITY_ROUTING_SENSITIVE_MODEL
+  });
+  installPrivateInference(app, options, {
+    base: '/api/private-model-routing', purpose: sensitivityRoutingProtocol,
+    enabled: env.ENABLE_SENSITIVITY_ROUTING === 'true' && policy.success,
+    walletList: env.SENSITIVITY_ROUTING_WALLETS, routingPolicy: policy.data
   });
 }
 
@@ -25,9 +40,10 @@ export function installQuantumInference(app, options) {
 function installPrivateInference(app, {
   env, protectedRuntime, approvedHost, attestationClient, authenticated,
   complete = verifiedCompletion, collateralForQuote
-}, {base, purpose, enabled: configured, walletList, models}) {
+}, {base, purpose, enabled: configured, walletList, models, routingPolicy}) {
   const input = z.strictObject({prompt: z.string().trim().min(1).max(2000), consent: z.literal(true),
-    ...(models?.length ? {model: z.enum(models)} : {})});
+    ...(models?.length ? {model: z.enum(models)} : {}),
+    ...(routingPolicy ? {sensitivity: sensitivityInput} : {})});
   const wallets = new Set((walletList || '').split(',').map(value => value.trim()).filter(Boolean));
   const enabled = configured && protectedRuntime && approvedHost &&
     Boolean(attestationClient && env.CONFIDENTIAL_READY === 'true' && env.PHALA_STARTUP_RECEIPT && wallets.size);
@@ -44,13 +60,15 @@ function installPrivateInference(app, {
     base, enabled, authenticated: authorized, attestationClient, collateralForQuote,
     purpose, plaintextLimit: 8192, encryptedResponse: true,
     async accept(req, res, body, _descriptor, sealResponse) {
-      const {prompt, model} = input.parse(body);
+      const {prompt, model, sensitivity} = input.parse(body);
       if (running) return res.status(429).json({error: 'A sealed inference request is already running.'});
       running = true;
       try {
-        const {answer, evidence} = await complete({env, ...(model && {model}), messages: [{role: 'user', content: prompt}]});
+        const routing = routingPolicy && selectSensitivityRoute(prompt, sensitivity, routingPolicy);
+        const selectedModel = routing?.model ?? model;
+        const {answer, evidence} = await complete({env, ...(selectedModel && {model: selectedModel}), messages: [{role: 'user', content: prompt}]});
         if (evidence?.provider !== 'phala' || !evidence.receiptId) throw Error('Missing verified Phala evidence');
-        return res.set('Cache-Control', 'no-store').json(await sealResponse({answer, evidence, ...(model && {model})}));
+        return res.set('Cache-Control', 'no-store').json(await sealResponse({answer, evidence, ...(model && {model}), ...(routing && {routing})}));
       } catch {
         return res.status(503).json({error: 'A verified encrypted answer was unavailable.'});
       } finally {
