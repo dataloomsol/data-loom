@@ -1,9 +1,11 @@
 import {z} from 'zod';
 
 const candidates = value => z.array(value).max(2);
+const amount = z.number().finite().nonnegative().max(1e12);
+const decimalAmount = z.string().regex(/^\d{1,13}(?:\.\d{1,6})?$/).transform(Number).pipe(amount);
 const fields = z.strictObject({
   invoiceNumber: candidates(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9/_-]{0,31}$/)),
-  total: candidates(z.number().finite().nonnegative().max(1e12)),
+  total: candidates(z.union([amount, decimalAmount])),
   currency: candidates(z.string().regex(/^[A-Z]{3}$/))
 });
 

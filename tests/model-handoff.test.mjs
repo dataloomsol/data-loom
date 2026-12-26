@@ -10,7 +10,7 @@ test('reviewer receives only ambiguous candidates and each step has a receipt', 
   const result = await runModelHandoff({prompt, policy, async complete({model, messages}) {
     if (model === policy.extractor) {
       assert.equal(messages[1].content, prompt);
-      return {answer: '{"invoiceNumber":["INV-3"],"total":[5,10],"currency":[]}', evidence: evidence('extract')};
+      return {answer: '{"invoiceNumber":["INV-3"],"total":["5.00",10],"currency":[]}', evidence: evidence('extract')};
     }
     assert.equal(model, policy.reviewer);
     assert.deepEqual(JSON.parse(messages[1].content), {total: [5,10]});
@@ -30,7 +30,7 @@ test('clear candidates skip review and missing review evidence withholds the res
   assert.equal(result.steps.length, 1);
   await assert.rejects(runModelHandoff({prompt: 'invoice', policy, async complete({model}) {
     return model === policy.extractor
-      ? {answer: '{"invoiceNumber":[],"total":[5,10],"currency":[]}', evidence: evidence('extract')}
+      ? {answer: '{"invoiceNumber":[],"total":["5.00",10],"currency":[]}', evidence: evidence('extract')}
       : {answer: '{"total":0}'};
   }}), /verified Phala evidence/);
 });
