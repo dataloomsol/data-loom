@@ -1,7 +1,8 @@
 import {z} from 'zod';
-import {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol} from '../sealed-upload-crypto.mjs';
+import {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol, modelHandoffProtocol} from '../sealed-upload-crypto.mjs';
 import {verifiedCompletion} from './phala-inference.mjs';
 import {selectSensitivityRoute, sensitivityInput} from './sensitivity-routing.mjs';
+import {runModelHandoff} from './model-handoff.mjs';
 import {installSealedEndpoint} from './sealed-uploads.mjs';
 
 export function installPrivateUncensoredInference(app, options) {
@@ -29,6 +30,19 @@ export function installSensitivityRouting(app, options) {
   });
 }
 
+export function installModelHandoff(app, options) {
+  const {env} = options;
+  const modelId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/);
+  const policy = z.object({extractor: modelId, reviewer: modelId})
+    .refine(({extractor, reviewer}) => extractor !== reviewer)
+    .safeParse({extractor: env.MODEL_HANDOFF_EXTRACTOR, reviewer: env.MODEL_HANDOFF_REVIEWER});
+  installPrivateInference(app, options, {
+    base: '/api/confidential-model-handoff', purpose: modelHandoffProtocol,
+    enabled: env.ENABLE_MODEL_HANDOFF === 'true' && policy.success,
+    walletList: env.MODEL_HANDOFF_WALLETS, handoffPolicy: policy.data
+  });
+}
+
 export function installQuantumInference(app, options) {
   installPrivateInference(app, options, {
     base: '/api/quantum-inference', purpose: inferenceProtocol,
@@ -40,7 +54,7 @@ export function installQuantumInference(app, options) {
 function installPrivateInference(app, {
   env, protectedRuntime, approvedHost, attestationClient, authenticated,
   complete = verifiedCompletion, collateralForQuote
-}, {base, purpose, enabled: configured, walletList, models, routingPolicy}) {
+}, {base, purpose, enabled: configured, walletList, models, routingPolicy, handoffPolicy}) {
   const input = z.strictObject({prompt: z.string().trim().min(1).max(2000), consent: z.literal(true),
     ...(models?.length ? {model: z.enum(models)} : {}),
     ...(routingPolicy ? {sensitivity: sensitivityInput} : {})});
@@ -64,6 +78,10 @@ function installPrivateInference(app, {
       if (running) return res.status(429).json({error: 'A sealed inference request is already running.'});
       running = true;
       try {
+        if (handoffPolicy) {
+          const result = await runModelHandoff({prompt, env, complete, policy: handoffPolicy});
+          return res.set('Cache-Control', 'no-store').json(await sealResponse(result));
+        }
         const routing = routingPolicy && selectSensitivityRoute(prompt, sensitivity, routingPolicy);
         const selectedModel = routing?.model ?? model;
         const {answer, evidence} = await complete({env, ...(selectedModel && {model: selectedModel}), messages: [{role: 'user', content: prompt}]});

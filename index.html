@@ -354,6 +354,19 @@
   </form>
   <p data-answer></p>
 </section>
+<section id="confidential-model-handoff" class="contribution-panel" hidden>
+  <h3>Confidential Model Handoff</h3>
+  <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
+  <p>Extract invoice number, total and currency. A second model reviews ambiguous candidates. Confirm results against the invoice before using them.</p>
+  <form>
+    <label>Invoice text<textarea maxlength="2000" required></textarea></label>
+    <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+    <label class="consent"><input type="checkbox" required> Allow the protected host and Phala’s verified inference runtime to process this invoice and pass ambiguous field candidates to the review model.</label>
+    <button class="primary" type="submit">Run sealed inference ↗</button>
+    <p class="account-note" role="status"></p>
+  </form>
+  <p data-answer></p>
+</section>
 <section id="private-uncensored-inference" class="contribution-panel" hidden>
   <h3>Private Uncensored Inference</h3>
   <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
