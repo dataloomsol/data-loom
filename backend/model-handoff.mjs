@@ -18,7 +18,9 @@ export async function runModelHandoff({prompt, env, complete, policy}) {
       throw Error('Each step requires distinct verified Phala evidence');
     }
     steps.push({model, stage, evidence});
-    return JSON.parse(answer);
+    const text = answer.trim();
+    const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+    return JSON.parse(fenced?.[1] ?? text);
   }
 
   const extracted = fields.parse(await run(policy.extractor, 'extract',

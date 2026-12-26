@@ -14,7 +14,7 @@ test('reviewer receives only ambiguous candidates and each step has a receipt', 
     }
     assert.equal(model, policy.reviewer);
     assert.deepEqual(JSON.parse(messages[1].content), {total: [5,10]});
-    return {answer: '{"total":null}', evidence: evidence('review')};
+    return {answer: '```json\n{"total":null}\n```', evidence: evidence('review')};
   }});
   assert.deepEqual(result.steps.map(step => step.evidence.receiptId), ['extract', 'review']);
   assert.deepEqual(JSON.parse(result.answer).total, {value: null, status: 'unresolved'});
