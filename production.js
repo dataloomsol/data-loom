@@ -1,3 +1,4 @@
+import {initConfidentialReconciliation} from './confidential-reconciliation.js';
 import {initOpenWeightRuns} from './open-weight-runs.js';
 import {initModelOutputRoyalties} from './model-output-royalties.js';
 import {initSealedDataOptions} from './sealed-data-options.js';
@@ -365,6 +366,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
   initSealedDataOptions({api,identity:()=>identity,paymentWallet});
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
+  initConfidentialReconciliation({api,identity:()=>identity});
   initQuantumInference({api,identity:()=>identity});
   initQuantumInference({api,identity:()=>identity,panelId:'private-uncensored-inference',base:'/api/private-uncensored-inference'});
   initQuantumInference({api,identity:()=>identity,panelId:'confidential-model-handoff',base:'/api/confidential-model-handoff'});

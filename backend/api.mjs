@@ -18,6 +18,7 @@ import {installInferenceReplay} from './inference-replay.mjs';
 import {installWhatIfInference} from './what-if-inference.mjs';
 import {installInferenceWorkflows} from './inference-workflows.mjs';
 import {installCleanRoom} from './clean-room.mjs';
+import {installConfidentialReconciliation} from './confidential-reconciliation.mjs';
 import {installDataSubscriptions} from './data-subscriptions.mjs';
 import {installExclusivity} from './exclusivity.mjs';
 import {installSealedAuctions} from './sealed-auctions.mjs';
@@ -77,6 +78,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  await installWhatIfInference(app,{db,storage,authenticated,env,protectedRuntime});
  await installInferenceWorkflows(app,{db,storage,authenticated,env,protectedRuntime});
  await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient,hostAppId});
+ await installConfidentialReconciliation(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient});
  await installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost,protectedRuntime,attestationClient,payments});
  await installDataDelivery(app,{db,storage,authenticated,env,approvedHost,protectedRuntime});
  await installPrivateSql(app,{db,storage,authenticated,protectedRuntime});
