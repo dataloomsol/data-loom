@@ -1,3 +1,4 @@
+import {installAgentDataEscrow} from './agent-data-escrow.mjs';
 import {installOpenWeightRuns} from './open-weight-runs.mjs';
 import {installModelOutputRoyalties} from './model-output-royalties.mjs';
 import {installSealedDataOptions} from './sealed-data-options.mjs';
@@ -79,6 +80,7 @@ export async function installApi(app,{db,storage,env,protectedRuntime=false,appr
  await installInferenceWorkflows(app,{db,storage,authenticated,env,protectedRuntime});
  await installCleanRoom(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient,hostAppId});
  await installConfidentialReconciliation(app,{db,storage,authenticated,env,protectedRuntime,approvedHost,attestationClient});
+ await installAgentDataEscrow(app,{db,storage,env,authenticated,approvedHost,protectedRuntime,attestationClient});
  await installDataSubscriptions(app,{db,storage,authenticated,env,approvedHost,protectedRuntime,attestationClient,payments});
  await installDataDelivery(app,{db,storage,authenticated,env,approvedHost,protectedRuntime});
  await installPrivateSql(app,{db,storage,authenticated,protectedRuntime});
