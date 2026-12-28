@@ -14,6 +14,6 @@ Tests cover scoring, no reference-key transmission, failed verification, private
 
 ## Verified live release
 
-Release v15 is live on https://dataloom.live/#marketplace. Advertised models are `qwen/qwen3.8-27b` and `qwen/qwen-2.5-7b-instruct`. Both passed fresh inference receipt checks; the five-case synthetic comparison produced ten verified receipts. No real payment was sent. All 21 automated tests passed. Desktop/mobile browser checks found no page errors or horizontal overflow.
+Release v15 is live on https://dataloom.live/#marketplace. Advertised models are `qwen/qwen4-35b-a3b` and `qwen/qwen-2.5-7b-instruct`. Both passed fresh inference receipt checks; the five-case synthetic comparison produced ten verified receipts. No real payment was sent. All 21 automated tests passed. Desktop/mobile browser checks found no page errors or horizontal overflow.
 
 Approved compose: `1e5b894a11f99d9603a87e6b00c28d98df14a276683ad29b24ecbfb73e5947fd`. Fresh host and OS verification passed before approval. Status confirmed `blindModelTrials=true`, `confidentialQueries=true`, and no blockers.

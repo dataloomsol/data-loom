@@ -9,7 +9,7 @@ import {z} from 'zod';
 import {hash,validWallet} from './security.mjs';
 import {phalaTrial,validatePhalaReceipt} from './phala-inference.mjs';
 import {buildPayment,verifyPayment,rpcClient} from './settlement.mjs';
-export const TRIAL_MODELS=['qwen/qwen3.8-27b','qwen/qwen-2.5-7b-instruct'];
+export const TRIAL_MODELS=['qwen/qwen4-35b-a3b','qwen/qwen-2.5-7b-instruct'];
 const ROUTER_TERMS='Private Model Router v1. Three verified models evaluate one private benchmark. Aggregate scores and recommendations use buyer-supplied cost estimates. 70% of USDC pays the contributor and 30% pays Data Loom.';
 export const routerModels=env=>{
  const third=env.PRIVATE_ROUTER_THIRD_MODEL?.trim();

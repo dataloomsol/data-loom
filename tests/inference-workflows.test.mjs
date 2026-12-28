@@ -14,7 +14,7 @@ test('operator approval gates relay; verified schema gates checkout; finalized p
  const app=express();app.use(express.json());
  const objects=new Map(),inputs=[];
  let builds=0,verified=false,badSchema=false,duplicateReceipt=false;
- const env={CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'true',PHALA_STARTUP_RECEIPT:'verified',PHALA_AI_API_KEY:'fixture',PHALA_MODEL:'qwen/qwen3.8-27b',BLIND_TRIALS_MODELS_READY:'true',ENABLE_QUERY_PAYMENTS:'true',SOLANA_RPC_URL:'fixture',PLATFORM_WALLET:platform};
+ const env={CONFIDENTIAL_RUNTIME:'phala',CONFIDENTIAL_READY:'true',PHALA_STARTUP_RECEIPT:'verified',PHALA_AI_API_KEY:'fixture',PHALA_MODEL:'qwen/qwen4-35b-a3b',BLIND_TRIALS_MODELS_READY:'true',ENABLE_QUERY_PAYMENTS:'true',SOLANA_RPC_URL:'fixture',PLATFORM_WALLET:platform};
  await installInferenceWorkflows(app,{
   db,env,protectedRuntime:true,
   authenticated:(req,_res,next)=>{req.wallet=req.get('x-wallet');next()},
