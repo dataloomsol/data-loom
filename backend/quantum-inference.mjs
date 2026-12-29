@@ -1,8 +1,9 @@
 import {z} from 'zod';
-import {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol, modelHandoffProtocol} from '../sealed-upload-crypto.mjs';
+import {inferenceProtocol, uncensoredInferenceProtocol, sensitivityRoutingProtocol, modelHandoffProtocol, secondOpinionProtocol} from '../sealed-upload-crypto.mjs';
 import {verifiedCompletion} from './phala-inference.mjs';
 import {selectSensitivityRoute, sensitivityInput} from './sensitivity-routing.mjs';
 import {runModelHandoff} from './model-handoff.mjs';
+import {createSecondOpinion} from './second-opinion.mjs';
 import {installSealedEndpoint} from './sealed-uploads.mjs';
 
 export function installPrivateUncensoredInference(app, options) {
@@ -43,6 +44,20 @@ export function installModelHandoff(app, options) {
   });
 }
 
+export function installSecondOpinion(app, options) {
+  const {env} = options;
+  const model = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/);
+  const policy = z.object({primary: model, alternate: model})
+    .refine(({primary, alternate}) => primary !== alternate)
+    .safeParse({primary: env.SECOND_OPINION_PRIMARY_MODEL, alternate: env.SECOND_OPINION_ALTERNATE_MODEL});
+  installPrivateInference(app, options, {
+    base: '/api/private-second-opinion', purpose: secondOpinionProtocol,
+    enabled: env.ENABLE_SECOND_OPINION === 'true' && policy.success,
+    walletList: env.SECOND_OPINION_WALLETS,
+    secondOpinion: policy.success ? createSecondOpinion(policy.data) : null
+  });
+}
+
 export function installQuantumInference(app, options) {
   installPrivateInference(app, options, {
     base: '/api/quantum-inference', purpose: inferenceProtocol,
@@ -54,10 +69,11 @@ export function installQuantumInference(app, options) {
 function installPrivateInference(app, {
   env, protectedRuntime, approvedHost, attestationClient, authenticated,
   complete = verifiedCompletion, collateralForQuote
-}, {base, purpose, enabled: configured, walletList, models, routingPolicy, handoffPolicy}) {
+}, {base, purpose, enabled: configured, walletList, models, routingPolicy, handoffPolicy, secondOpinion}) {
   const input = z.strictObject({prompt: z.string().trim().min(1).max(2000), consent: z.literal(true),
     ...(models?.length ? {model: z.enum(models)} : {}),
-    ...(routingPolicy ? {sensitivity: sensitivityInput} : {})});
+    ...(routingPolicy ? {sensitivity: sensitivityInput} : {}),
+    ...(secondOpinion ? {retry: z.string().regex(/^[a-f0-9]{64}$/).optional()} : {})});
   const wallets = new Set((walletList || '').split(',').map(value => value.trim()).filter(Boolean));
   const enabled = configured && protectedRuntime && approvedHost &&
     Boolean(attestationClient && env.CONFIDENTIAL_READY === 'true' && env.PHALA_STARTUP_RECEIPT && wallets.size);
@@ -74,10 +90,15 @@ function installPrivateInference(app, {
     base, enabled, authenticated: authorized, attestationClient, collateralForQuote,
     purpose, plaintextLimit: 8192, encryptedResponse: true,
     async accept(req, res, body, _descriptor, sealResponse) {
-      const {prompt, model, sensitivity} = input.parse(body);
+      const {prompt, model, sensitivity, retry} = input.parse(body);
       if (running) return res.status(429).json({error: 'A sealed inference request is already running.'});
       running = true;
       try {
+        if (secondOpinion) {
+          const result = await secondOpinion({prompt, retry, session: req.sessionHash,
+            complete: inputs => complete({...inputs, env})});
+          return res.set('Cache-Control', 'no-store').json(await sealResponse(result));
+        }
         if (handoffPolicy) {
           const result = await runModelHandoff({prompt, env, complete, policy: handoffPolicy});
           return res.set('Cache-Control', 'no-store').json(await sealResponse(result));

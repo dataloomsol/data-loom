@@ -5,6 +5,7 @@ export const inferenceReplayProtocol = 'dataloom-inference-replay-xwing-v1';
 export const uncensoredInferenceProtocol = 'dataloom-private-uncensored-inference-xwing-v1';
 export const sensitivityRoutingProtocol = 'dataloom-sensitivity-routing-xwing-v1';
 export const modelHandoffProtocol = 'dataloom-model-handoff-xwing-v1';
+export const secondOpinionProtocol = 'dataloom-private-second-opinion-xwing-v1';
 export const inferenceProtocol = 'dataloom-private-inference-xwing-v1';
 export const circuitProtocol = 'dataloom-circuit-tracing-xwing-v1';
 export const circuitResultProtocol = 'dataloom-circuit-summary-v1';

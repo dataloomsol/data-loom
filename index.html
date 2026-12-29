@@ -354,6 +354,20 @@
   </form>
   <p data-answer></p>
 </section>
+<section id="private-second-opinion" class="contribution-panel" hidden>
+  <h3>Private Second Opinion</h3>
+  <p class="account-note">Seal your prompt to the verified Data Loom host. The host verifies the Phala inference receipt and encrypts the answer back to this browser. <a href="/tools/quantum-inference.md">How sealed inference works ↗</a></p>
+  <form>
+    <label>Private prompt<textarea maxlength="2000" required></textarea></label>
+    <label>Independently verified workload measurements<input type="file" accept=".json,application/json" required></label>
+    <label class="consent"><input type="checkbox" required> Allow the protected host and Phala’s verified inference runtime to process this prompt.</label>
+    <button class="primary" type="submit">Run sealed inference ↗</button>
+    <button type="submit" data-second-opinion-retry hidden>Retry with the approved open-weight model</button>
+    <p class="account-note" role="status"></p>
+  </form>
+  <pre data-answer style="white-space:pre-wrap"></pre>
+  <pre data-alternate-answer style="white-space:pre-wrap"></pre>
+</section>
 <section id="confidential-reconciliation" class="contribution-panel" hidden>
   <h3>Confidential Reconciliation</h3>
   <p>Use sealed upload to save your transactions as a private JSON draft. Each row needs a unique <code>id</code>, an integer <code>amountMinor</code> in minor currency units, and a three-letter <code>currency</code>. Exchange draft IDs with your partner.</p>
