@@ -368,6 +368,22 @@
   <pre data-answer style="white-space:pre-wrap"></pre>
   <pre data-alternate-answer style="white-space:pre-wrap"></pre>
 </section>
+<section id="data-warranty" class="contribution-panel" hidden>
+  <h3>Private Data Warranty</h3>
+  <p>Guarantee a minimum percentage of valid labels on a JSON dataset version. Buyers can check covered purchases and claim seller checkout credit if the version falls short.</p>
+  <form>
+    <label>Dataset version ID<input name="dataset" maxlength="36" required></label>
+    <label>Label field<input name="field" maxlength="64" required></label>
+    <label>Valid labels, one per line<textarea name="allowed" maxlength="4096" required></textarea></label>
+    <label>Minimum coverage (%)<input name="threshold" type="number" min=".01" max="100" step=".01" required></label>
+    <label>Credit (USDC)<input name="credit" type="number" min=".01" max="1000" step=".000001" required></label>
+    <label>Claim window (days)<input name="days" type="number" min="1" max="90" required></label>
+    <label class="consent"><input type="checkbox" required> Offer these terms on future purchases of this version.</label>
+    <button class="primary" type="submit">Save warranty</button>
+  </form>
+  <p role="status"></p>
+  <div data-warranty-orders></div>
+</section>
 <section id="confidential-reconciliation" class="contribution-panel" hidden>
   <h3>Confidential Reconciliation</h3>
   <p>Use sealed upload to save your transactions as a private JSON draft. Each row needs a unique <code>id</code>, an integer <code>amountMinor</code> in minor currency units, and a three-letter <code>currency</code>. Exchange draft IDs with your partner.</p>
