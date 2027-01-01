@@ -1,3 +1,4 @@
+import {initConfidentialResults} from './confidential-results.js';
 import {initDataWarranty} from './data-warranty.js';
 import {initConfidentialReconciliation} from './confidential-reconciliation.js';
 import {initOpenWeightRuns} from './open-weight-runs.js';
@@ -368,6 +369,7 @@ export function initProduction({getReviewedDrafts,toast,show}) {
   initDataCommissions({api,identity:()=>identity,paymentWallet});
   initImprovementBonuses({api,identity:()=>identity,paymentWallet});
   initConfidentialReconciliation({api,identity:()=>identity});
+  initConfidentialResults({api,identity:()=>identity});
   initDataWarranty({api,identity:()=>identity});
   initQuantumInference({api,identity:()=>identity});
   initQuantumInference({api,identity:()=>identity,panelId:'private-second-opinion',base:'/api/private-second-opinion'});

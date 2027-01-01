@@ -368,6 +368,21 @@
   <pre data-answer style="white-space:pre-wrap"></pre>
   <pre data-alternate-answer style="white-space:pre-wrap"></pre>
 </section>
+<section id="confidential-results" class="contribution-panel" hidden>
+  <h3>Confidential Results API</h3>
+  <p>Schedule an inventory report across suppliers' private drafts. Each supplier approves a snapshot and the result fields the buyer can see.</p>
+  <form>
+    <label>Report name<input name="title" maxlength="80" required></label>
+    <label>Supplier wallets, one per line<textarea name="suppliers" maxlength="240" required></textarea></label>
+    <label>Schedule<select name="cadence"><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>
+    <label>Days of access<input name="days" type="number" min="8" max="365" value="30" required></label>
+    <label class="consent"><input type="checkbox" required> Request recurring access to the approved report.</label>
+    <button class="primary" type="submit">Invite suppliers</button>
+  </form>
+  <p role="status"></p>
+  <div data-result-plans></div>
+  <a href="/tools/confidential-results.md">Results API and inventory format ↗</a>
+</section>
 <section id="data-warranty" class="contribution-panel" hidden>
   <h3>Private Data Warranty</h3>
   <p>Guarantee a minimum percentage of valid labels on a JSON dataset version. Buyers can check covered purchases and claim seller checkout credit if the version falls short.</p>
