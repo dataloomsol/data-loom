@@ -1,0 +1,486 @@
+{
+  "corpus": {
+    "records": 480,
+    "positive": 300,
+    "negative": 180,
+    "shapes": 24
+  },
+  "runtime": {
+    "browser": "159.0.8154.113",
+    "node": "v24.19.0"
+  },
+  "browser": {
+    "accuracy": {
+      "tp": 140,
+      "fp": 80,
+      "fn": 160,
+      "tn": 100,
+      "partial": 60,
+      "precision": 0.6363636363636364,
+      "recall": 0.4666666666666667,
+      "falsePositiveRate": 0.4444444444444444,
+      "byShape": {
+        "standard email": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "plus addressing": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "obfuscated email": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "non-ASCII local part": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "sk-prefixed key": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "GitHub-style key": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "AWS-style access key ID": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "custom API credential": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "domestic spaced phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "international plus phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "parenthesized area code": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "extension": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "short local phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "person name": {
+          "category": "name",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "street address": {
+          "category": "address",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "invalid email lookalike": {
+          "category": "email",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "short public label": {
+          "category": "key",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public documentation placeholder": {
+          "category": "key",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public order ID": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public date": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public build number": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public semantic version": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public short count": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public prose": {
+          "category": "text",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        }
+      }
+    },
+    "speed": {
+      "inputBytes": 1049536,
+      "iterations": 50,
+      "medianMs": 11.399999856948853,
+      "p95Ms": 14.399999856948853,
+      "medianMiBPerSecond": 87.79960876347235
+    }
+  },
+  "backend": {
+    "accuracy": {
+      "tp": 140,
+      "fp": 80,
+      "fn": 160,
+      "tn": 100,
+      "partial": 60,
+      "precision": 0.6363636363636364,
+      "recall": 0.4666666666666667,
+      "falsePositiveRate": 0.4444444444444444,
+      "byShape": {
+        "standard email": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "plus addressing": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "obfuscated email": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "non-ASCII local part": {
+          "category": "email",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "sk-prefixed key": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "GitHub-style key": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "AWS-style access key ID": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "custom API credential": {
+          "category": "key",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "domestic spaced phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "international plus phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "parenthesized area code": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "extension": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 20
+        },
+        "short local phone": {
+          "category": "phone",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "person name": {
+          "category": "name",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "street address": {
+          "category": "address",
+          "sensitive": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 20,
+          "tn": 0,
+          "partial": 0
+        },
+        "invalid email lookalike": {
+          "category": "email",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "short public label": {
+          "category": "key",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public documentation placeholder": {
+          "category": "key",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public order ID": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public date": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public build number": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public semantic version": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 20,
+          "fn": 0,
+          "tn": 0,
+          "partial": 0
+        },
+        "public short count": {
+          "category": "number",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        },
+        "public prose": {
+          "category": "text",
+          "sensitive": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 20,
+          "partial": 0
+        }
+      }
+    },
+    "speed": {
+      "inputBytes": 1049536,
+      "iterations": 50,
+      "medianMs": 4.709000000000287,
+      "p95Ms": 5.510416999999961,
+      "medianMiBPerSecond": 212.55373271261178
+    }
+  }
+}
