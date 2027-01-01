@@ -7,6 +7,8 @@ import {randomUUID} from 'node:crypto';
 import express from 'express';
 import {openDb} from '../backend/db.mjs';
 import {installBounties} from '../backend/bounties.mjs';
+import {openExternalBounties} from '../backend/bounty-board.mjs';
+
 test('only selected paid reports are delivered to the buyer',async()=>{
  const dir=await mkdtemp(path.join(tmpdir(),'loom-bounty-'));
  const db=await openDb({DATA_DIR:dir});const objects=new Map();const storage={put:(id,v)=>objects.set(id,v),get:id=>objects.get(id),remove:id=>objects.delete(id)};
@@ -20,6 +22,9 @@ test('only selected paid reports are delivered to the buyer',async()=>{
  async function call(route,wallet,body){return fetch('http://127.0.0.1:'+server.address().port+'/api/bounties'+route,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-test-wallet':wallet},...(body?{body:JSON.stringify(body)}:{})})}
  try{
   const b=await(await call('','buyer',{question:'What did your team observe?',criteria:'Provide a reproducible measurement.',price:7500000})).json();assert.ok(b.id);
+  const board=await (await fetch('http://127.0.0.1:'+server.address().port+'/api/bounty-board')).json();
+  assert.deepEqual(board.native,await (await call('','buyer')).json());
+  assert.deepEqual(board.external,openExternalBounties());
   const reports=[];
   for(const owner of ['alice','bob','carol']){
    const dataset=randomUUID();await db.query('INSERT INTO datasets VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[dataset,owner,'title','category','description','preview','key','hash','fp',10000,'terms','draft',Date.now(),'{}']);
@@ -60,4 +65,12 @@ test('only selected paid reports are delivered to the buyer',async()=>{
   assert((await details('intruder')).reports.every(r=>!r.cases));
  
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await db.close();await rm(dir,{recursive:true,force:true})}
+});
+
+test('external board suppresses expired and duplicate listings',()=>{
+ const now=Date.parse('2027-01-01T00:00:00Z');
+ const entries=openExternalBounties(undefined,now);
+ assert.equal(new Set(entries.map(item=>item.source)).size,3);
+ assert.deepEqual(openExternalBounties([...entries,...entries],now),entries);
+ assert.deepEqual(openExternalBounties(entries,Date.parse('2027-03-01T00:00:00Z')),[]);
 });

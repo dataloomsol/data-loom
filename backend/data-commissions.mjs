@@ -6,6 +6,8 @@ import {buildPayment, verifyPayment} from './settlement.mjs';
 
 const base = '/api/data-commissions';
 const deliveryPurpose = 'dataloom-commission-delivery-xwing-v1';
+const referralCode = z.string().regex(/^[a-f0-9]{32}$/);
+const referralRate = 5;
 const uuid = z.string().uuid();
 const label = z.string().trim().min(1).max(100);
 const terms = 'Private Data Commission v1. Internal evaluation only. No resale, redistribution, or training. The contributor retains ownership. Buyer signs a mainnet USDC payment after reviewing the coverage report. 70% contributor, 30% platform.';
@@ -16,7 +18,8 @@ const request = z.strictObject({
   categoryField: label,
   quotas: z.array(z.strictObject({category: label, minimum: z.number().int().min(1).max(10000)})).min(1).max(30),
   price: z.number().int().min(10000).max(1000000000),
-  consent: z.literal(true)
+  consent: z.literal(true),
+  referralCode: referralCode.optional()
 }).refine(value => value.recordIdField !== value.categoryField &&
   new Set(value.quotas.map(quota => normalize(quota.category))).size === value.quotas.length &&
   value.quotas.reduce((sum, quota) => sum + quota.minimum, 0) <= 10000);
@@ -54,13 +57,39 @@ export async function installDataCommissions(app, {
   build = buildPayment, verify = verifyPayment, collateralForQuote, missions
 }) {
   const enabled = env.ENABLE_DATA_COMMISSIONS === 'true' && approvedHost && Boolean(attestationClient) && env.CONFIDENTIAL_RUNTIME === 'phala';
-  app.get(base + '/status', (_req, res) => res.json({enabled, payments: enabled && payments, terms}));
+  const referrals = enabled && env.ENABLE_COMMISSION_REFERRALS === 'true' && payments;
+  app.get(base + '/status', (_req, res) => res.json({enabled, payments: enabled && payments, referrals, referralPercent: referrals ? referralRate : null, terms}));
   if (!enabled) return;
   await db.query(`CREATE TABLE IF NOT EXISTS data_commissions (
     id TEXT PRIMARY KEY, buyer TEXT NOT NULL, contributor TEXT NOT NULL, spec TEXT NOT NULL,
     state TEXT NOT NULL, delivery TEXT, commitment TEXT, report TEXT, quote TEXT, signature TEXT UNIQUE,
     created BIGINT NOT NULL
   )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS commission_referral_codes (
+    wallet TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS commission_referrals (
+    commission TEXT PRIMARY KEY REFERENCES data_commissions(id),
+    recipient TEXT NOT NULL, amount BIGINT NOT NULL
+  )`);
+  await db.query('CREATE INDEX IF NOT EXISTS commission_referrals_recipient ON commission_referrals(recipient)');
+
+  app.get(base + '/referrals', authenticated, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const code = await db.one('SELECT code FROM commission_referral_codes WHERE wallet=?', [req.wallet]);
+    const {rows} = await db.query(`SELECT r.commission,r.amount,c.signature FROM commission_referrals r
+      JOIN data_commissions c ON c.id=r.commission
+      WHERE r.recipient=? AND c.state='paid' ORDER BY c.created DESC LIMIT 100`, [req.wallet]);
+    res.json({code: code?.code ?? null, payouts: rows.map(row => ({...row, amount: String(row.amount)}))});
+  });
+  app.post(base + '/referrals', authenticated, async (req, res) => {
+    if (!referrals) return res.status(503).json({error: 'New commission referrals are unavailable.'});
+    const code = randomBytes(16).toString('hex');
+    const inserted = await db.one(`INSERT INTO commission_referral_codes(wallet,code) VALUES(?,?)
+      ON CONFLICT(wallet) DO NOTHING RETURNING code`, [req.wallet, code]);
+    const row = inserted ?? await db.one('SELECT code FROM commission_referral_codes WHERE wallet=?', [req.wallet]);
+    res.set('Cache-Control', 'no-store').json(row);
+  });
   const get = req => db.one('SELECT * FROM data_commissions WHERE id=? AND (buyer=? OR contributor=?)',
     [uuid.parse(req.params.id), req.wallet, req.wallet]);
   const describe = row => {
@@ -80,15 +109,33 @@ export async function installDataCommissions(app, {
   const conflict = res => res.status(409).json({error: 'This commission no longer allows that action.'});
 
   app.get(base, authenticated, async (req, res) => {
-    const {rows} = await db.query('SELECT * FROM data_commissions WHERE buyer=? OR contributor=? ORDER BY created DESC LIMIT 100', [req.wallet, req.wallet]);
-    res.json({commissions: rows.map(describe)});
+    const {rows} = await db.query(`SELECT c.*,r.recipient AS referral_recipient,r.amount AS referral_amount
+      FROM data_commissions c LEFT JOIN commission_referrals r ON r.commission=c.id
+      WHERE c.buyer=? OR c.contributor=? ORDER BY c.created DESC LIMIT 100`, [req.wallet, req.wallet]);
+    res.json({commissions: rows.map(row => ({
+      ...describe(row), ...(row.buyer === req.wallet && row.referral_recipient && {
+        referral: {recipient: row.referral_recipient, amount: String(row.referral_amount)}
+      })
+    }))});
   });
   app.post(base, authenticated, async (req, res) => {
-    const {contributor, consent, ...spec} = request.parse(req.body);
+    const {contributor, consent, referralCode: code, ...spec} = request.parse(req.body);
     if (contributor === req.wallet) return res.status(400).json({error: 'Choose a different contributor wallet.'});
+    if (code && !referrals) return res.status(503).json({error: 'New commission referrals are unavailable.'});
+    const recipient = code ? (await db.one('SELECT wallet FROM commission_referral_codes WHERE code=?', [code]))?.wallet : null;
+    if (code && (!recipient || [req.wallet, contributor, env.PLATFORM_WALLET].includes(recipient))) {
+      return res.status(422).json({error: 'Referral code must belong to an independent, registered wallet.'});
+    }
     const id = randomUUID();
-    const row = await db.one(`INSERT INTO data_commissions(id,buyer,contributor,spec,state,created)
-      VALUES(?,?,?,?,'requested',?) RETURNING *`, [id, req.wallet, contributor, JSON.stringify(spec), Date.now()]);
+    const row = await db.transaction(async tx => {
+      const row = await tx.one(`INSERT INTO data_commissions(id,buyer,contributor,spec,state,created)
+        VALUES(?,?,?,?,'requested',?) RETURNING *`, [id, req.wallet, contributor, JSON.stringify(spec), Date.now()]);
+      if (recipient) {
+        await tx.query('INSERT INTO commission_referrals(commission,recipient,amount) VALUES(?,?,?)',
+          [id, recipient, Math.floor(spec.price * referralRate / 100)]);
+      }
+      return row;
+    });
     res.status(201).json(describe(row));
   });
   app.post(base + '/gap-orders', authenticated, async (req, res) => {
@@ -151,8 +198,9 @@ export async function installDataCommissions(app, {
     if (row.quote) return sendQuote(row.quote, version, res);
     const {gap,price}=JSON.parse(row.spec);
     if(gap&&!await missions.gapExclusions(gap,row.buyer).catch(()=>null))return conflict(res);
+    const referral = await db.one('SELECT recipient,amount FROM commission_referrals WHERE commission=?', [row.id]);
     const quote = {...await build({buyer: row.buyer, seller: row.contributor, platform: env.PLATFORM_WALLET,
-      price, id: row.id, commitment: row.commitment, license: terms, version, rpcUrl: env.SOLANA_RPC_URL}), version};
+      price, ...(referral && {referral}), id: row.id, commitment: row.commitment, license: terms, version, rpcUrl: env.SOLANA_RPC_URL}), version};
     const issued = await db.one("UPDATE data_commissions SET state='checkout',quote=? WHERE id=? AND state='qualified' RETURNING quote",
       [JSON.stringify(quote), row.id]);
     const current = issued || await get(req);

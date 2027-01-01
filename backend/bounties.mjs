@@ -1,3 +1,4 @@
+import {openExternalBounties} from './bounty-board.mjs';
 import {parseBenchmark} from './blind-trials.mjs';
 import {isPaused} from './consent-ledger.mjs';
 import {randomUUID} from 'node:crypto';
@@ -13,7 +14,11 @@ export async function installBounties(app,{db,storage,env,authenticated,payments
  await db.query('CREATE TABLE IF NOT EXISTS bounty_gaps (id TEXT PRIMARY KEY, trial_order TEXT)');
  const termsFor=b=>b.kind==='gap'?GAP_BOUNTY_TERMS:BOUNTY_TERMS;
  const lookup=id=>db.one("SELECT b.*,CASE WHEN g.id IS NULL THEN 'answer' ELSE 'gap' END AS kind FROM bounties b LEFT JOIN bounty_gaps g ON g.id=b.id WHERE b.id=?",[uuid.parse(id)]);
- app.get('/api/bounties',async(req,res)=>res.json((await db.query("SELECT b.id,b.buyer,b.question,b.criteria,b.price,b.created,b.state,b.signature,CASE WHEN g.id IS NULL THEN 'answer' ELSE 'gap' END AS kind FROM bounties b LEFT JOIN bounty_gaps g ON g.id=b.id ORDER BY b.created DESC LIMIT 100")).rows));
+ const nativeBounties=async()=>(await db.query("SELECT b.id,b.buyer,b.question,b.criteria,b.price,b.created,b.state,b.signature,CASE WHEN g.id IS NULL THEN 'answer' ELSE 'gap' END AS kind FROM bounties b LEFT JOIN bounty_gaps g ON g.id=b.id ORDER BY b.created DESC LIMIT 100")).rows;
+ app.get('/api/bounties',async(_req,res)=>res.json(await nativeBounties()));
+ app.get('/api/bounty-board',async(_req,res)=>res.json({
+   native:await nativeBounties(),external:openExternalBounties()
+ }));
  app.post('/api/bounties',authenticated,async(req,res)=>{
   if(!payments)return res.status(503).json({error:'USDC payments unavailable'});
   const b=z.object({question:z.string().trim().min(8).max(600),criteria:z.string().trim().min(8).max(1000),price:z.number().int().min(10000).max(1000000000),kind:z.enum(['answer','gap']).default('answer'),trial:uuid.optional()}).strict().parse(req.body);

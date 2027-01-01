@@ -3,6 +3,9 @@ export function initDataCommissions({api, identity, paymentWallet}) {
   const form = panel.querySelector('form');
   const feedback = panel.querySelector('[role=status]');
   const list = panel.querySelector('[data-commissions-list]');
+  const referralPanel = panel.querySelector('[data-commission-referrals]');
+  const referralInput = form.elements.referralCode;
+  const money = micro => (Number(micro) / 1e6).toLocaleString(undefined, {maximumFractionDigits: 6});
   const base = '/api/data-commissions';
   let generation = 0;
 
@@ -30,17 +33,53 @@ export function initDataCommissions({api, identity, paymentWallet}) {
     input.accept = accept;
     return input;
   }
+  async function renderReferrals(status, current) {
+    const {code, payouts} = await api(base + '/referrals');
+    if (current !== generation || (!status.referrals && !payouts.length)) return;
+    element(referralPanel, 'h4', 'Commission referrals');
+    if (status.referrals) {
+      element(referralPanel, 'p', `Earn ${status.referralPercent}% of the commission price from Data Loom’s share when a buyer uses your code and their payment finalizes.`);
+      if (code) {
+        const url = new URL('/', location.origin);
+        url.searchParams.set('commissionReferral', code);
+        url.hash = 'account';
+        const input = element(element(referralPanel, 'label', 'Share this referral link'), 'input');
+        input.value = url.href;
+        input.readOnly = true;
+        action(referralPanel, 'Copy link', async () => {
+          await navigator.clipboard.writeText(url.href);
+          feedback.textContent = 'Referral link copied.';
+        });
+      } else {
+        action(referralPanel, 'Create referral link', async () => {
+          await api(base + '/referrals', {});
+          await render();
+        });
+      }
+    }
+    for (const payout of payouts) {
+      const link = element(referralPanel, 'a', money(payout.amount) + ' USDC · View finalized referral payment ↗');
+      link.href = 'https://explorer.solana.com/tx/' + encodeURIComponent(payout.signature);
+      referralPanel.append(document.createElement('br'));
+    }
+  }
   async function render() {
     const current = ++generation;
     const wallet = identity();
     panel.hidden = true;
     list.replaceChildren();
+    referralPanel.replaceChildren();
     if (!wallet) return;
     const status = await api(base + '/status');
     if (current !== generation || !status.enabled) return;
     const {commissions} = await api(base);
     if (current !== generation) return;
     panel.hidden = false;
+    referralInput.disabled = !status.referrals;
+    referralInput.closest('label').hidden = !status.referrals;
+    void renderReferrals(status, current).catch(error => {
+      if (current === generation) referralPanel.textContent = error.message;
+    });
     panel.querySelector('[data-commission-terms]').textContent = status.terms;
     if (!commissions.length) element(list, 'p', 'No commissions for this wallet.');
     for (const item of commissions) {
@@ -52,6 +91,7 @@ export function initDataCommissions({api, identity, paymentWallet}) {
       element(card, 'p', (buyer ? 'Buyer' : 'Contributor') + ' · ' + item.state + ' · ' + (item.price / 1e6).toFixed(2) + ' USDC');
       element(card, 'p', 'Required coverage: ' + item.quotas.map(q => q.category + ' ≥ ' + q.minimum).join(', '));
       element(card, 'p', 'Record ID field: ' + item.recordIdField + ' · Category field: ' + item.categoryField);
+      if (buyer && item.referral) element(card, 'p', 'Referral payout from Data Loom’s share: ' + money(item.referral.amount) + ' USDC.');
       if (item.report) element(card, 'p', 'Coverage checks passed.');
       const path = base + '/' + item.id;
       if (!buyer && item.state === 'requested') action(card, 'Agree to collect', async () => {
@@ -80,8 +120,10 @@ export function initDataCommissions({api, identity, paymentWallet}) {
       }
       if (buyer && status.payments && ['qualified', 'checkout'].includes(item.state)) {
         action(card, item.state === 'qualified' ? 'Accept coverage and review payment' : 'Resume the same payment', async () => {
-          const confirmed = window.confirm('Pay ' + (item.price / 1e6).toFixed(2) +
-            ' USDC on Solana mainnet? Review the recipients and network fees in your wallet.');
+          const ref = item.referral;
+          const confirmed = window.confirm('Pay ' + money(item.price) + ' USDC on Solana mainnet?' +
+            (ref ? '\nReferral payout from Data Loom’s share: ' + money(ref.amount) + ' USDC to ' + ref.recipient + '.' : '') +
+            '\nReview all recipients and network fees in your wallet.');
           if (!confirmed) return;
           const signer = await paymentWallet(wallet);
           const quote = await api(path + '/checkout', {accept: true, version: signer.version});
@@ -109,6 +151,8 @@ export function initDataCommissions({api, identity, paymentWallet}) {
   document.addEventListener('loom-identity-change', () => {
     feedback.textContent = '';
     form.reset();
+    const code = new URLSearchParams(location.search).get('commissionReferral');
+    if (/^[a-f0-9]{32}$/.test(code ?? '')) referralInput.value = code;
     void render().catch(error => { feedback.textContent = error.message; });
   });
   form.onsubmit = async event => {
@@ -117,6 +161,7 @@ export function initDataCommissions({api, identity, paymentWallet}) {
     button.disabled = true;
     try {
       const data = Object.fromEntries(new FormData(form));
+      if (!data.referralCode) delete data.referralCode;
       await api(base, {...data, price: Math.round(Number(data.price) * 1e6), quotas: JSON.parse(data.quotas), consent: true});
       feedback.textContent = 'Commission sent to the contributor wallet.';
       form.reset();

@@ -21,7 +21,21 @@ export function initBounties({api,requireIdentity,escape,money,identity,walletSt
  });
  const run=async fn=>{try{feedback.textContent='';await fn();}catch(e){feedback.textContent=e.message;}};
  async function refresh(){
-  offers=await api('/api/bounties');
+  const {native,external}=await api('/api/bounty-board');
+  offers=native;
+  const externalList=element('external-bounty-list');
+  externalList.replaceChildren();
+  for(const item of external){
+   const entry=document.createElement('p'),link=document.createElement('a');
+   link.href=item.url;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.textContent=item.title+' ↗';
+   const deadline=new Date(item.deadline).toLocaleDateString(undefined,{timeZone:'UTC'});
+   entry.append(link,` · ${item.source} · ${item.prize} · Closes ${deadline} UTC`);
+   externalList.append(entry);
+  }
+  element('external-bounties').hidden=external.length===0;
   list.innerHTML=offers.length?offers.map(b=>`<p><button type="button" data-bounty="${escape(b.id)}">${escape(b.question)}</button> · ${b.kind==='gap'?'Dataset Gap':'Answer'} · ${money(b.price)} USDC · ${escape(b.state)}</p>`).join(''):'<p>No bounties yet. Publish the first question.</p>';
  }
  async function open(id){

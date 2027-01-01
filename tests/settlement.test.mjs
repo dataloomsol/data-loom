@@ -93,3 +93,30 @@ test('a derivative purchase pays source royalties from the seller share in the s
  assert.deepEqual(quote.summary.royalties,royalties);
  assert.equal(quote.summary.sellerAmount,'55000');
 });
+
+test('commission referral pays from the platform share in the same transaction',async()=>{
+ const buyer='GKFXhctEm8VQpejF7QK8hQptQmhS4rkj1hTehrXofoH5';
+ const seller='9zzN2FkbG2AwHZCH1cnH6Wxo4V7YzFoKKqJXRvLATohJ';
+ const platform='11111111111111111111111111111111';
+ const recipient=USDC;
+ const request={buyer,seller,platform,price:100002,id:'referral-test',commitment:'a'.repeat(64),license:'terms',
+  referral:{recipient,amount:5000},rpcOverride:async method=>{
+   if(method==='getGenesisHash')return GENESIS;
+   if(method==='getAccountInfo')return{value:{owner:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',data:{parsed:{info:{decimals:6}}}}};
+   if(method==='getLatestBlockhash')return{value:{blockhash:platform,lastValidBlockHeight:100}};
+   if(method==='simulateTransaction')return{value:{err:null}};
+   if(method==='getFeeForMessage')return{value:5000};
+   throw Error(method);
+  }};
+ const quote=await buildPayment(request);
+ assert.deepEqual(quote.summary.referral,{recipient,amount:'5000'});
+ const wire=getTransactionDecoder().decode(Buffer.from(quote.transaction,'base64'));
+ const message=getCompiledTransactionMessageDecoder().decode(wire.messageBytes);
+ const transfers=message.instructions.filter(i=>i.data?.length===10&&i.data[0]===12);
+ assert.deepEqual(transfers.map(i=>Buffer.from(i.data).readBigUInt64LE(1)),[70001n,25001n,5000n]);
+ const {findAssociatedTokenPda,TOKEN_PROGRAM_ADDRESS}=await import('@solana-program/token');
+ const [expected]=await findAssociatedTokenPda({owner:address(recipient),mint:address(USDC),tokenProgram:TOKEN_PROGRAM_ADDRESS});
+ assert.equal(message.staticAccounts[transfers[2].accountIndices[2]],expected);
+ await assert.rejects(buildPayment({...request,referral:{recipient:buyer,amount:5000}}),/Unsupported referral/);
+ await assert.rejects(buildPayment({...request,referral:{recipient,amount:30002}}),/Invalid referral amount/);
+});

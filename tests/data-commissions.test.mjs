@@ -28,7 +28,7 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   let quotes = 0;
   await installDataCommissions(app, {
     db, storage, approvedHost: true, payments: true,
-    env: {ENABLE_DATA_COMMISSIONS: 'true', CONFIDENTIAL_RUNTIME: 'phala'},
+    env: {ENABLE_DATA_COMMISSIONS: 'true', ENABLE_COMMISSION_REFERRALS: 'true', CONFIDENTIAL_RUNTIME: 'phala'},
     attestationClient: {getQuote: async data => ({quote: data.toString('hex')})},
     missions:{
       prepareGap:async (_db, input)=>input.buyer===buyer && [mission,successfulMission].includes(input.mission) && input.source===source ? gap : null,
@@ -36,7 +36,7 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
     },
     collateralForQuote: async () => ({}),
     authenticated(req, res, next) {req.wallet = req.get('x-wallet'); req.sessionHash = req.wallet; next();},
-    async build() {quotes++; return {message: 'bound-transaction', simulation: true};},
+    async build({referral}) {quotes++; assert.deepEqual({...referral}, {recipient:outsider,amount:50000}); return {message: 'bound-transaction', simulation: true};},
     async verify(_signature, message) {assert.equal(message, 'bound-transaction'); if (!finalized) throw Error('Pending');}
   });
   const server = app.listen(0, '127.0.0.1');
@@ -55,7 +55,16 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   }
   const spec = {contributor, brief: 'Collect labeled defects.', recordIdField: 'id', categoryField: 'label',
     quotas: [{category: 'cracked', minimum: 2}], price: 1000000, consent: true};
-  const {id} = await (await call(buyer, base, spec)).json();
+  const {code} = await (await call(outsider, base+'/referrals', {})).json();
+  assert.equal((await (await call(outsider, base+'/referrals', {})).json()).code,code);
+  const {code:self} = await (await call(buyer, base+'/referrals', {})).json();
+  assert.equal((await call(buyer, base, {...spec,referralCode:self})).status,422);
+  const {code:sellerCode} = await (await call(contributor, base+'/referrals', {})).json();
+  assert.equal((await call(buyer, base, {...spec,referralCode:sellerCode})).status,422);
+  assert.equal((await call(buyer, base, {...spec,referralCode:'0'.repeat(32)})).status,422);
+  const {id} = await (await call(buyer, base, {...spec,referralCode:code})).json();
+  const payouts=async wallet=>(await (await call(wallet,base+'/referrals')).json()).payouts;
+  assert.deepEqual(await payouts(outsider),[]);
   const path = base + '/' + id;
   assert.equal((await call(outsider, path + '/claim', {consent: true})).status, 409);
   assert.equal((await call(contributor, path + '/claim', {consent: true})).status, 200);
@@ -82,8 +91,12 @@ test('commission checks sealed coverage before checkout and unlocks after verifi
   assert.equal(quotes, 1);
   const signature = '1'.repeat(88);
   assert.equal((await call(buyer, path + '/confirm', {signature})).status, 409);
+  assert.deepEqual(await payouts(outsider),[]);
   finalized = true;
   assert.equal((await call(buyer, path + '/confirm', {signature})).status, 200);
+  assert.equal((await call(buyer, path + '/confirm', {signature})).status, 200);
+  assert.deepEqual(await payouts(outsider),[{commission:id,amount:'50000',signature}]);
+  assert.deepEqual(await payouts(contributor),[]);
   assert.equal((await call(outsider, path + '/download')).status, 404);
   assert.deepEqual((await (await call(buyer, path + '/download')).json()).records, valid);
   const order={contributor,brief:'Collect the missing records.',price:100000,consent:true,mission,source};
